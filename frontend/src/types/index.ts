@@ -27,7 +27,29 @@ export type QuestionType =
   | 'rating' 
   | 'checkbox' 
   | 'date' 
-  | 'time';
+  | 'time'
+  | 'file_upload';
+
+/**
+ * A single logic jump rule: if this question's answer matches `value`,
+ * jump to `target_question_id` instead of the next sequential question.
+ * target_question_id of null means "end the form / go to thank-you screen".
+ */
+export interface LogicJump {
+  condition: 'equals' | 'not_equals' | 'contains' | 'answered' | 'not_answered';
+  value: string;                    // The value to compare against
+  target_question_id: number | null; // null = submit/end form
+}
+
+/**
+ * Custom per-form visual theme (colors, fonts, background).
+ */
+export interface FormThemeSettings {
+  backgroundColor: string;   // Hex color for form background
+  questionColor: string;     // Hex color for question text
+  buttonColor: string;       // Hex color for CTA / OK button
+  fontFamily: string;        // CSS font family name
+}
 
 /**
  * Represents a single question in a form.
@@ -48,6 +70,7 @@ export interface Question {
                                       // - multiple_choice: { choices: ["Option 1", "Option 2"] }
                                       // - dropdown: { choices: ["Item 1", "Item 2"] }
                                       // - rating: { scale: 5 }
+  logic_jumps?: LogicJump[];          // Conditional branching rules for this question
 }
 
 /**
@@ -62,6 +85,7 @@ export interface Form {
   created_at: string;           // ISO timestamp of creation
   updated_at?: string;          // ISO timestamp of last update
   questions: Question[];        // All questions in order
+  theme?: FormThemeSettings;    // Optional custom visual theme
 }
 
 /**

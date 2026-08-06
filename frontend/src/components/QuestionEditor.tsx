@@ -1,7 +1,7 @@
 // frontend/src/components/QuestionEditor.tsx
 import React from 'react';
 import { Question } from '@/types';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Upload, Paperclip } from 'lucide-react';
 
 interface Props {
   question: Question;
@@ -91,6 +91,18 @@ export function QuestionEditor({ question, onChange }: Props) {
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
             ))}
+          </div>
+        );
+      case 'file_upload':
+        return (
+          <div className="mt-8 max-w-md">
+            <div className="border-2 border-dashed border-blue-200 rounded-2xl p-8 text-center opacity-60">
+              <Upload className="w-10 h-10 text-blue-300 mx-auto mb-3" />
+              <p className="text-lg font-light text-gray-500">
+                Drop a file here, or <span className="text-blue-600 font-medium">browse</span>
+              </p>
+              <p className="text-sm text-gray-400 mt-1">Any file up to 10 MB</p>
+            </div>
           </div>
         );
       default:

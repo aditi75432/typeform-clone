@@ -12,12 +12,16 @@
 # This makes state management in our Next.js frontend exponentially simpler and 
 # less prone to synchronization bugs.
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File as FastAPIFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List
 import re
+import os
+import shutil
+import uuid
 
 import models
 import schemas
@@ -106,6 +110,9 @@ def update_form(form_id: int, form_update: schemas.FormUpdate, db: Session = Dep
     update_data = form_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(db_form, key, value)
+    # Explicitly set theme to None if null was passed (clears theme)
+    if 'theme' in update_data and update_data['theme'] is None:
+        db_form.theme = None
         
     db.commit()
     db.refresh(db_form)
@@ -123,6 +130,32 @@ def delete_form(form_id: int, db: Session = Depends(get_db)):
     return {"message": "Form deleted successfully"}
 
 # ==========================================
+# FILE UPLOAD ENDPOINT (BONUS)
+# ==========================================
+
+UPLOAD_DIR = "uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@app.post("/upload")
+async def upload_file(file: UploadFile = FastAPIFile(...)):
+    """
+    Accept a file upload from a respondent's file_upload question.
+    Stores the file in the uploads/ directory with a unique name.
+    Returns the stored filename so it can be included as the answer value.
+    """
+    if file.size and file.size > 10 * 1024 * 1024:  # 10 MB limit
+        raise HTTPException(status_code=413, detail="File size exceeds 10 MB limit.")
+    
+    ext = os.path.splitext(file.filename or "")[1]
+    unique_name = f"{uuid.uuid4().hex}{ext}"
+    dest = os.path.join(UPLOAD_DIR, unique_name)
+    
+    with open(dest, "wb") as out:
+        shutil.copyfileobj(file.file, out)
+    
+    return {"filename": unique_name, "original_name": file.filename, "url": f"/uploads/{unique_name}"}
+
+# ==========================================
 # QUESTION MANAGEMENT ENDPOINT
 # ==========================================
 
@@ -132,6 +165,7 @@ def sync_questions(form_id: int, questions: List[schemas.QuestionCreate], db: Se
     Bulk sync for questions. 
     We delete all existing questions for this form and insert the new ones.
     This safely handles reordering, additions, and deletions from the frontend builder in one go.
+    Logic jumps are also persisted here as JSON alongside the question.
     """
     form = db.query(models.Form).filter(models.Form.id == form_id).first()
     if not form:
@@ -143,7 +177,10 @@ def sync_questions(form_id: int, questions: List[schemas.QuestionCreate], db: Se
     # Insert new questions
     new_questions = []
     for q in questions:
-        db_question = models.Question(**q.model_dump(), form_id=form_id)
+        q_data = q.model_dump()
+        # Serialize logic_jumps list of Pydantic models to plain dicts
+        q_data['logic_jumps'] = [j if isinstance(j, dict) else j.model_dump() for j in q_data.get('logic_jumps', [])]
+        db_question = models.Question(**q_data, form_id=form_id)
         new_questions.append(db_question)
         
     db.add_all(new_questions)

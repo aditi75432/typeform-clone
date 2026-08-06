@@ -1,7 +1,7 @@
 // frontend/src/components/FormQuestion.tsx
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Question } from '@/types';
-import { Check } from 'lucide-react';
+import { Check, Upload, X, File } from 'lucide-react';
 
 interface Props {
   question: Question;
@@ -204,6 +204,8 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
             })}
           </div>
         );
+      case 'file_upload':
+        return <FileUploadInput value={value} onChange={onChange} onConfirm={onConfirm} question={question} />;
       default:
         return null;
     }
@@ -248,6 +250,104 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ─── File Upload Sub-component ────────────────────────────────────────────────
+
+function FileUploadInput({
+  value,
+  onChange,
+  onConfirm,
+  question,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onConfirm: () => void;
+  question: Question;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = (file: File) => {
+    setFileName(file.name);
+    // Store filename as the answer value; actual upload handled by backend endpoint
+    onChange(file.name);
+    // Also upload the file to the server
+    const formData = new FormData();
+    formData.append('file', file);
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${apiBase}/upload`, { method: 'POST', body: formData }).catch(() => {});
+  };
+
+  const clear = () => {
+    setFileName(null);
+    onChange('');
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  return (
+    <div className="mt-8 max-w-md">
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const f = e.dataTransfer.files[0];
+          if (f) handleFile(f);
+        }}
+        className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all cursor-pointer ${
+          dragging ? 'border-blue-600 bg-blue-50' : 'border-blue-200 hover:border-blue-400'
+        }`}
+        onClick={() => fileRef.current?.click()}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) handleFile(f);
+          }}
+        />
+        {fileName ? (
+          <div className="flex flex-col items-center gap-3">
+            <File className="w-10 h-10 text-blue-600" />
+            <p className="text-base font-medium text-gray-800 break-all">{fileName}</p>
+            <button
+              onClick={(e) => { e.stopPropagation(); clear(); }}
+              className="flex items-center gap-1.5 text-sm text-red-500 hover:text-red-600 font-medium"
+            >
+              <X className="w-4 h-4" /> Remove
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3">
+            <Upload className="w-10 h-10 text-blue-300" />
+            <p className="text-lg font-light text-gray-500">
+              Drop a file here, or <span className="text-blue-600 font-medium">browse</span>
+            </p>
+            <p className="text-sm text-gray-400">Any file up to 10 MB</p>
+          </div>
+        )}
+      </div>
+
+      {value && (
+        <div className="mt-6 flex items-center gap-4">
+          <button
+            onClick={onConfirm}
+            className="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-md font-bold text-[19px] hover:bg-blue-700 transition-all shadow-sm"
+          >
+            OK <Check className="w-6 h-6 stroke-[3]" />
+          </button>
+          <span className="text-sm text-gray-500 hidden sm:block">
+            press <span className="font-bold text-gray-800">Enter ↵</span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

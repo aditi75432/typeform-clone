@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { FormListItem } from '@/types';
 import { useToast } from '@/components/Toast';
+import { useAppTheme } from '@/components/ThemeProvider';
 import {
   Plus,
   Loader2,
@@ -24,11 +25,14 @@ import {
   X,
   Check,
   ExternalLink,
+  Moon,
+  Sun,
 } from 'lucide-react';
 
 export default function Dashboard() {
   const router = useRouter();
   const { toast } = useToast();
+  const { isDark, toggle: toggleDark } = useAppTheme();
   const [forms, setForms] = useState<FormListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
@@ -175,19 +179,29 @@ export default function Dashboard() {
     typeof window !== 'undefined' && shareModalId ? `${window.location.origin}/to/${shareModalId}` : '';
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg)', color: 'var(--fg)' }}>
       {/* Top navigation bar */}
-      <header className="h-16 border-b border-gray-200 flex items-center justify-between px-6 shrink-0 sticky top-0 bg-white z-30">
+      <header
+        className="h-16 border-b flex items-center justify-between px-6 shrink-0 sticky top-0 z-30"
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+      >
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-md bg-[#262627] flex items-center justify-center">
             <span className="text-white font-black text-lg leading-none tracking-tighter">T</span>
           </div>
-          <span className="font-bold text-[15px] text-[#262627] tracking-tight">Typeform</span>
+          <span className="font-bold text-[15px] tracking-tight" style={{ color: 'var(--fg)' }}>Typeform</span>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-2 text-sm text-gray-500">
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-2 text-sm" style={{ color: 'var(--muted)' }}>
             <span className="hidden md:inline">Free plan</span>
           </div>
+          <button
+            onClick={toggleDark}
+            className="p-2 rounded-md transition-colors hover:opacity-70"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <Sun className="w-4 h-4" style={{ color: 'var(--muted)' }} /> : <Moon className="w-4 h-4" style={{ color: 'var(--muted)' }} />}
+          </button>
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
             DC
           </div>
@@ -196,30 +210,31 @@ export default function Dashboard() {
 
       <div className="flex-1 flex">
         {/* Left rail */}
-        <aside className="hidden lg:flex flex-col w-64 border-r border-gray-200 p-4 shrink-0">
+        <aside className="hidden lg:flex flex-col w-64 border-r p-4 shrink-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}>
           <button
             onClick={handleCreateForm}
             disabled={isCreating}
-            className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#262627] text-white rounded-lg text-sm font-semibold hover:bg-black transition-colors disabled:opacity-50 mb-6"
+            className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 mb-6"
+            style={{ backgroundColor: 'var(--accent)', color: isDark ? 'var(--bg)' : '#ffffff' }}
           >
             {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
             Create a new typeform
           </button>
 
           <nav className="space-y-1">
-            <div className="flex items-center gap-3 px-3 py-2 rounded-md bg-gray-100 text-[#262627] text-sm font-medium">
+            <div className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium" style={{ backgroundColor: 'var(--surface)', color: 'var(--fg)' }}>
               <LayoutGrid className="w-4 h-4" />
               My workspace
             </div>
-            <div className="flex items-center gap-3 px-3 py-2 rounded-md text-gray-500 text-sm font-medium hover:bg-gray-50 cursor-default">
+            <div className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium cursor-default hover:opacity-80" style={{ color: 'var(--muted)' }}>
               <FolderClosed className="w-4 h-4" />
               Shared with me
-              <span className="ml-auto text-[10px] font-semibold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">Soon</span>
+              <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{ color: 'var(--muted)', backgroundColor: 'var(--surface)' }}>Soon</span>
             </div>
           </nav>
 
-          <div className="mt-auto pt-4 text-xs text-gray-400 leading-relaxed">
-            <p className="font-medium text-gray-500 mb-1">Responses collected</p>
+          <div className="mt-auto pt-4 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+            <p className="font-medium mb-1">Responses collected</p>
             <p>{forms.reduce((a, f) => a + f.response_count, 0)} total this month</p>
           </div>
         </aside>
@@ -228,25 +243,27 @@ export default function Dashboard() {
         <main className="flex-1 px-6 lg:px-10 py-8 max-w-[1400px] mx-auto w-full">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
             <div>
-              <h1 className="text-2xl font-bold text-[#262627] tracking-tight">My workspace</h1>
-              <p className="text-sm text-gray-500 mt-1">
+              <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>My workspace</h1>
+              <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>
                 {forms.length} {forms.length === 1 ? 'typeform' : 'typeforms'}
               </p>
             </div>
             <div className="flex items-center gap-3">
               <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search"
-                  className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-gray-300 transition-colors"
+                  className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm border rounded-lg transition-colors"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--fg)' }}
                 />
               </div>
               <button
                 onClick={handleCreateForm}
                 disabled={isCreating}
-                className="flex lg:hidden items-center gap-2 px-4 py-2 bg-[#262627] text-white rounded-lg text-sm font-semibold hover:bg-black transition-colors disabled:opacity-50 shrink-0"
+                className="flex lg:hidden items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 shrink-0"
+                style={{ backgroundColor: 'var(--accent)', color: isDark ? 'var(--bg)' : '#ffffff' }}
               >
                 {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                 Create
@@ -263,34 +280,37 @@ export default function Dashboard() {
               {/* Create card always first */}
               <button
                 onClick={handleCreateForm}
-                className="group flex flex-col items-center justify-center h-52 rounded-xl border-2 border-dashed border-gray-200 hover:border-[#262627] hover:bg-gray-50 transition-colors"
+                className="group flex flex-col items-center justify-center h-52 rounded-xl border-2 border-dashed transition-colors hover:opacity-80"
+                style={{ borderColor: 'var(--border)' }}
               >
-                <div className="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-[#262627] flex items-center justify-center mb-3 transition-colors">
-                  <Plus className="w-6 h-6 text-gray-500 group-hover:text-white transition-colors" />
+                <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3 transition-colors" style={{ backgroundColor: 'var(--surface)' }}>
+                  <Plus className="w-6 h-6" style={{ color: 'var(--muted)' }} />
                 </div>
-                <span className="text-sm font-semibold text-[#262627]">Create a new typeform</span>
-                <span className="text-xs text-gray-400 mt-1">Start from scratch</span>
+                <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Create a new typeform</span>
+                <span className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Start from scratch</span>
               </button>
 
               {visibleForms.map((form) => (
                 <div
                   key={form.id}
-                  className="group relative h-52 rounded-xl border border-gray-200 bg-white hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col overflow-hidden"
+                  className="group relative h-52 rounded-xl border hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col overflow-hidden"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
                 >
                   {/* Thumbnail preview */}
                   <button
                     onClick={() => router.push(`/builder/${form.id}`)}
-                    className="relative flex-1 w-full bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center overflow-hidden"
+                    className="relative flex-1 w-full flex items-center justify-center overflow-hidden"
+                    style={{ backgroundColor: 'var(--surface)' }}
                   >
                     <div className="text-left px-5 w-full">
                       <div className="flex items-center gap-1.5 text-[10px] font-bold text-blue-600 mb-1.5">
                         <span>1</span>
                         <span>&rarr;</span>
                       </div>
-                      <p className="text-sm font-medium text-gray-700 line-clamp-2 leading-snug">
+                      <p className="text-sm font-medium line-clamp-2 leading-snug" style={{ color: 'var(--fg)' }}>
                         {form.title}
                       </p>
-                      <div className="mt-3 h-0.5 w-24 bg-gray-300 rounded-full" />
+                      <div className="mt-3 h-0.5 w-24 rounded-full" style={{ backgroundColor: 'var(--border)' }} />
                     </div>
                     <span
                       className={`absolute top-3 left-3 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
@@ -309,7 +329,7 @@ export default function Dashboard() {
                   </button>
 
                   {/* Card footer */}
-                  <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-between">
+                  <div className="px-4 py-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
                     {renamingId === form.id ? (
                       <input
                         autoFocus
@@ -320,12 +340,13 @@ export default function Dashboard() {
                           if (e.key === 'Enter') commitRename(form.id);
                           if (e.key === 'Escape') setRenamingId(null);
                         }}
-                        className="flex-1 text-sm font-medium text-[#262627] border-b border-blue-500 bg-transparent pb-0.5 mr-2"
+                        className="flex-1 text-sm font-medium border-b border-blue-500 bg-transparent pb-0.5 mr-2"
+                        style={{ color: 'var(--fg)' }}
                       />
                     ) : (
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-medium text-sm text-[#262627] truncate">{form.title}</h3>
-                        <p className="text-xs text-gray-400">
+                        <h3 className="font-medium text-sm truncate" style={{ color: 'var(--fg)' }}>{form.title}</h3>
+                        <p className="text-xs" style={{ color: 'var(--muted)' }}>
                           {form.response_count} {form.response_count === 1 ? 'response' : 'responses'}
                         </p>
                       </div>
@@ -350,7 +371,8 @@ export default function Dashboard() {
                         {menuOpenId === form.id && (
                           <div
                             ref={menuRef}
-                            className="absolute right-0 bottom-full mb-2 w-52 bg-white rounded-xl shadow-2xl border border-gray-200 py-1.5 z-40"
+                            className="absolute right-0 bottom-full mb-2 w-52 rounded-xl shadow-2xl border py-1.5 z-40"
+                            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
                           >
                             <MenuItem icon={<Pencil className="w-4 h-4" />} label="Rename" onClick={() => startRename(form)} />
                             <MenuItem icon={<Copy className="w-4 h-4" />} label="Duplicate" onClick={() => handleDuplicate(form)} />
@@ -521,11 +543,12 @@ function MenuItem({
       disabled={disabled}
       className={`w-full flex items-center gap-3 px-3 py-2 text-sm transition-colors ${
         disabled
-          ? 'text-gray-300 cursor-not-allowed'
+          ? 'cursor-not-allowed opacity-30'
           : danger
           ? 'text-red-600 hover:bg-red-50'
-          : 'text-gray-700 hover:bg-gray-50'
+          : 'hover:opacity-80'
       }`}
+      style={danger || disabled ? {} : { color: 'var(--fg)' }}
     >
       {icon}
       {label}
