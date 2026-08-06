@@ -1,7 +1,7 @@
 // frontend/src/components/QuestionEditor.tsx
 import React from 'react';
 import { Question } from '@/types';
-import { Check, ChevronDown, Upload, Paperclip } from 'lucide-react';
+import { Check, ChevronDown, Upload } from 'lucide-react';
 
 interface Props {
   question: Question;
@@ -9,16 +9,14 @@ interface Props {
 }
 
 export function QuestionEditor({ question, onChange }: Props) {
-  // A helper function to render a visual preview of the input field based on the question type.
-  // This does not collect data; it just shows the creator what the respondent will see.
   const renderInputPreview = () => {
     switch (question.type) {
       case 'short_text':
       case 'email':
       case 'number':
         return (
-          <div className="w-full max-w-md border-b-2 border-gray-200 pb-3 mt-8">
-            <span className="text-gray-300 text-2xl font-light">
+          <div className="w-full max-w-md pb-3 mt-8" style={{ borderBottom: '2px solid var(--border)' }}>
+            <span className="text-2xl font-light" style={{ color: 'var(--border)' }}>
               {question.type === 'email'
                 ? 'name@example.com'
                 : question.type === 'number'
@@ -29,8 +27,10 @@ export function QuestionEditor({ question, onChange }: Props) {
         );
       case 'long_text':
         return (
-          <div className="w-full max-w-md border-b-2 border-gray-200 pb-10 mt-8">
-            <span className="text-gray-300 text-xl font-light">Type your answer here...</span>
+          <div className="w-full max-w-md pb-10 mt-8" style={{ borderBottom: '2px solid var(--border)' }}>
+            <span className="text-xl font-light" style={{ color: 'var(--border)' }}>
+              Type your answer here...
+            </span>
           </div>
         );
       case 'yes_no':
@@ -39,9 +39,10 @@ export function QuestionEditor({ question, onChange }: Props) {
             {['Yes', 'No'].map((opt, idx) => (
               <div
                 key={opt}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-md border border-blue-600/30 bg-blue-600/5 text-blue-900"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-md border text-blue-900"
+                style={{ borderColor: 'rgba(37,99,235,0.3)', backgroundColor: 'rgba(37,99,235,0.05)' }}
               >
-                <span className="flex items-center justify-center w-6 h-6 rounded border border-blue-900/20 bg-white text-xs font-bold">
+                <span className="flex items-center justify-center w-6 h-6 rounded border text-xs font-bold bg-white" style={{ borderColor: 'rgba(37,99,235,0.2)', color: '#1e3a5f' }}>
                   {idx === 0 ? 'Y' : 'N'}
                 </span>
                 <span className="text-base">{opt}</span>
@@ -49,16 +50,17 @@ export function QuestionEditor({ question, onChange }: Props) {
             ))}
           </div>
         );
-      case 'multiple_choice':
+      case 'multiple_choice': {
         const choices = question.properties.choices || ['Option 1'];
         return (
           <div className="mt-8 flex flex-col gap-2.5 max-w-xs">
             {choices.map((choice: string, idx: number) => (
               <div
                 key={idx}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-md border border-blue-600/30 bg-blue-600/5 text-blue-900"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-md border"
+                style={{ borderColor: 'rgba(37,99,235,0.3)', backgroundColor: 'rgba(37,99,235,0.05)', color: '#1e3a5f' }}
               >
-                <span className="flex items-center justify-center w-6 h-6 rounded border border-blue-900/20 bg-white text-xs font-bold">
+                <span className="flex items-center justify-center w-6 h-6 rounded border bg-white text-xs font-bold" style={{ borderColor: 'rgba(37,99,235,0.2)', color: '#1e3a5f' }}>
                   {String.fromCharCode(65 + idx)}
                 </span>
                 <span className="text-base">{choice || 'Empty option'}</span>
@@ -66,25 +68,28 @@ export function QuestionEditor({ question, onChange }: Props) {
             ))}
           </div>
         );
-      case 'dropdown':
+      }
+      case 'dropdown': {
         const options = question.properties.choices || ['Option 1'];
         return (
           <div className="mt-8 max-w-md">
-            <div className="flex items-center justify-between w-full border-b-2 border-gray-200 pb-3">
-              <span className="text-gray-300 text-2xl font-light">
+            <div className="flex items-center justify-between w-full pb-3" style={{ borderBottom: '2px solid var(--border)' }}>
+              <span className="text-2xl font-light" style={{ color: 'var(--border)' }}>
                 {options[0] || 'Select an option'}
               </span>
-              <ChevronDown className="w-6 h-6 text-gray-300" />
+              <ChevronDown className="w-6 h-6" style={{ color: 'var(--border)' }} />
             </div>
           </div>
         );
+      }
       case 'rating':
         return (
           <div className="flex gap-3 mt-8">
             {[1, 2, 3, 4, 5].map((num) => (
               <svg
                 key={num}
-                className="w-11 h-11 text-blue-600/20"
+                className="w-11 h-11"
+                style={{ color: 'rgba(37,99,235,0.2)' }}
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -96,12 +101,15 @@ export function QuestionEditor({ question, onChange }: Props) {
       case 'file_upload':
         return (
           <div className="mt-8 max-w-md">
-            <div className="border-2 border-dashed border-blue-200 rounded-2xl p-8 text-center opacity-60">
-              <Upload className="w-10 h-10 text-blue-300 mx-auto mb-3" />
-              <p className="text-lg font-light text-gray-500">
-                Drop a file here, or <span className="text-blue-600 font-medium">browse</span>
+            <div className="border-2 border-dashed rounded-2xl p-8 text-center opacity-60" style={{ borderColor: 'var(--border)' }}>
+              <Upload className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--muted)' }} />
+              <p className="text-lg font-light" style={{ color: 'var(--muted)' }}>
+                Drop a file here, or{' '}
+                <span className="text-blue-600 font-medium">browse</span>
               </p>
-              <p className="text-sm text-gray-400 mt-1">Any file up to 10 MB</p>
+              <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>
+                Any file up to 10 MB
+              </p>
             </div>
           </div>
         );
@@ -113,7 +121,10 @@ export function QuestionEditor({ question, onChange }: Props) {
   const showOkPreview = ['short_text', 'long_text', 'email', 'number', 'dropdown'].includes(question.type);
 
   return (
-    <div className="w-full max-w-3xl bg-white rounded-2xl shadow-[0_2px_24px_rgba(0,0,0,0.06)] border border-gray-100 px-12 py-14 min-h-[480px] flex flex-col">
+    <div
+      className="w-full max-w-3xl rounded-2xl shadow-[0_2px_24px_rgba(0,0,0,0.08)] border px-12 py-14 min-h-[480px] flex flex-col"
+      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+    >
       <div className="flex items-center gap-1.5 mb-5 text-blue-600 font-bold text-sm">
         <span>{question.order + 1}</span>
         <span className="font-normal">&rarr;</span>
@@ -125,7 +136,8 @@ export function QuestionEditor({ question, onChange }: Props) {
         placeholder="Your question here."
         value={question.title}
         onChange={(e) => onChange({ title: e.target.value })}
-        className="text-3xl md:text-[34px] font-light text-[#262627] w-full outline-none placeholder-gray-300 mb-3 bg-transparent leading-tight"
+        className="text-3xl md:text-[34px] font-light w-full outline-none mb-3 bg-transparent leading-tight"
+        style={{ color: 'var(--fg)' }}
       />
 
       {/* Description Input */}
@@ -134,10 +146,11 @@ export function QuestionEditor({ question, onChange }: Props) {
         placeholder="Description (optional)"
         value={question.description || ''}
         onChange={(e) => onChange({ description: e.target.value })}
-        className="text-lg font-light text-gray-500 w-full outline-none placeholder-gray-300 bg-transparent"
+        className="text-lg font-light w-full outline-none bg-transparent"
+        style={{ color: 'var(--muted)' }}
       />
 
-      {/* Input Preview Component */}
+      {/* Input Preview */}
       <div className="flex-1">{renderInputPreview()}</div>
 
       {showOkPreview && (
@@ -145,8 +158,8 @@ export function QuestionEditor({ question, onChange }: Props) {
           <div className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-md font-bold text-base opacity-90">
             OK <Check className="w-5 h-5 stroke-[3]" />
           </div>
-          <span className="text-sm text-gray-400">
-            press <span className="font-bold text-gray-600">Enter &crarr;</span>
+          <span className="text-sm" style={{ color: 'var(--muted)' }}>
+            press <span className="font-bold" style={{ color: 'var(--fg)' }}>Enter &crarr;</span>
           </span>
         </div>
       )}

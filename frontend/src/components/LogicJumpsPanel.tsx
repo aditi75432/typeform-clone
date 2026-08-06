@@ -33,38 +33,37 @@ const CONDITIONS_FOR_TYPE: Record<string, LogicJump['condition'][]> = {
 const VALUE_CONDITIONS: LogicJump['condition'][] = ['equals', 'not_equals', 'contains'];
 
 function getDefaultCondition(type: string): LogicJump['condition'] {
-  const opts = CONDITIONS_FOR_TYPE[type] ?? ['answered'];
-  return opts[0];
+  return (CONDITIONS_FOR_TYPE[type] ?? ['answered'])[0];
 }
+
+const selectStyle: React.CSSProperties = {
+  backgroundColor: 'var(--bg)',
+  borderColor: 'var(--border)',
+  color: 'var(--fg)',
+};
 
 export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
   const jumps: LogicJump[] = question.logic_jumps || [];
   const availableConditions = CONDITIONS_FOR_TYPE[question.type] ?? ['answered', 'not_answered'];
 
   const addJump = () => {
-    const newJump: LogicJump = {
-      condition: getDefaultCondition(question.type),
-      value: '',
-      target_question_id: null,
-    };
-    onChange([...jumps, newJump]);
+    onChange([
+      ...jumps,
+      { condition: getDefaultCondition(question.type), value: '', target_question_id: null },
+    ]);
   };
 
   const updateJump = (index: number, updates: Partial<LogicJump>) => {
-    const updated = jumps.map((j, i) => (i === index ? { ...j, ...updates } : j));
-    onChange(updated);
+    onChange(jumps.map((j, i) => (i === index ? { ...j, ...updates } : j)));
   };
 
   const removeJump = (index: number) => {
     onChange(jumps.filter((_, i) => i !== index));
   };
 
-  // Questions that can be jump targets: all questions after the current one,
-  // plus null (end of form)
   const currentOrder = question.order;
   const forwardQuestions = allQuestions.filter((q) => q.order > currentOrder);
 
-  // Get choice options if this is a choice-based question
   const hasChoices = ['multiple_choice', 'dropdown', 'yes_no'].includes(question.type);
   const choices: string[] =
     question.type === 'yes_no'
@@ -73,36 +72,41 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-[#262627]">
+      <div className="flex items-center gap-2">
         <GitBranch className="w-4 h-4 text-blue-600" />
-        <p className="text-sm font-semibold">Logic jumps</p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+          Logic jumps
+        </p>
       </div>
-      <p className="text-xs text-gray-400 leading-relaxed">
+      <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
         Redirect respondents to a specific question based on their answer.
       </p>
 
       {jumps.length === 0 && (
-        <p className="text-xs text-gray-300 italic">No logic rules yet.</p>
+        <p className="text-xs italic" style={{ color: 'var(--border)' }}>
+          No logic rules yet.
+        </p>
       )}
 
       <div className="space-y-3">
         {jumps.map((jump, idx) => (
           <div
             key={idx}
-            className="border border-gray-200 rounded-xl p-3 bg-gray-50 space-y-2"
+            className="rounded-xl p-3 space-y-2 border"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             {/* IF condition */}
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-gray-400 uppercase w-5 shrink-0">IF</span>
+              <span className="text-[10px] font-bold uppercase w-5 shrink-0" style={{ color: 'var(--muted)' }}>
+                IF
+              </span>
               <select
                 value={jump.condition}
                 onChange={(e) =>
-                  updateJump(idx, {
-                    condition: e.target.value as LogicJump['condition'],
-                    value: '',
-                  })
+                  updateJump(idx, { condition: e.target.value as LogicJump['condition'], value: '' })
                 }
-                className="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:border-blue-500"
+                className="flex-1 text-xs border rounded-lg px-2 py-1.5"
+                style={selectStyle}
               >
                 {availableConditions.map((c) => (
                   <option key={c} value={c}>
@@ -112,15 +116,16 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
               </select>
             </div>
 
-            {/* Value input (only for conditions that need a value) */}
+            {/* Value input */}
             {VALUE_CONDITIONS.includes(jump.condition) && (
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-gray-400 uppercase w-5 shrink-0"></span>
+                <span className="text-[10px] font-bold uppercase w-5 shrink-0" />
                 {hasChoices && choices.length > 0 ? (
                   <select
                     value={jump.value}
                     onChange={(e) => updateJump(idx, { value: e.target.value })}
-                    className="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:border-blue-500"
+                    className="flex-1 text-xs border rounded-lg px-2 py-1.5"
+                    style={selectStyle}
                   >
                     <option value="">Select a value...</option>
                     {choices.map((c) => (
@@ -135,7 +140,8 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
                     value={jump.value}
                     onChange={(e) => updateJump(idx, { value: e.target.value })}
                     placeholder="Enter value..."
-                    className="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:border-blue-500"
+                    className="flex-1 text-xs border rounded-lg px-2 py-1.5"
+                    style={selectStyle}
                   />
                 )}
               </div>
@@ -143,15 +149,19 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
 
             {/* THEN target */}
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-gray-400 uppercase w-5 shrink-0">GO</span>
+              <span className="text-[10px] font-bold uppercase w-5 shrink-0" style={{ color: 'var(--muted)' }}>
+                GO
+              </span>
               <select
                 value={jump.target_question_id === null ? '__end__' : String(jump.target_question_id)}
                 onChange={(e) =>
                   updateJump(idx, {
-                    target_question_id: e.target.value === '__end__' ? null : Number(e.target.value),
+                    target_question_id:
+                      e.target.value === '__end__' ? null : Number(e.target.value),
                   })
                 }
-                className="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:border-blue-500"
+                className="flex-1 text-xs border rounded-lg px-2 py-1.5"
+                style={selectStyle}
               >
                 <option value="__end__">End of form</option>
                 {forwardQuestions.map((q) => (
@@ -162,7 +172,8 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
               </select>
               <button
                 onClick={() => removeJump(idx)}
-                className="p-1 text-gray-400 hover:text-red-500 transition-colors shrink-0"
+                className="p-1 hover:text-red-500 transition-colors shrink-0"
+                style={{ color: 'var(--muted)' }}
                 title="Remove rule"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -174,7 +185,8 @@ export function LogicJumpsPanel({ question, allQuestions, onChange }: Props) {
 
       <button
         onClick={addJump}
-        className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold text-blue-600 border border-dashed border-blue-300 rounded-xl hover:bg-blue-50 transition-colors"
+        className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold text-blue-600 border border-dashed border-blue-400 rounded-xl hover:bg-blue-50 transition-colors"
+        style={{ borderColor: 'rgba(37,99,235,0.4)' }}
       >
         <Plus className="w-3.5 h-3.5" />
         Add logic rule
