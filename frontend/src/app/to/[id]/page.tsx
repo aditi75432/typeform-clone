@@ -40,7 +40,7 @@ export default function RespondentFlow() {
   }, [formId]);
 
   const handleAnswerChange = (val: string) => {
-    if (!form) return;
+    if (!form || !form.questions[currentIndex]) return;
     const currentQuestion = form.questions[currentIndex];
     setAnswers(prev => ({
       ...prev,
@@ -49,7 +49,7 @@ export default function RespondentFlow() {
   };
 
   const handleNext = async () => {
-    if (!form) return;
+    if (!form || !form.questions[currentIndex]) return;
     const currentQuestion = form.questions[currentIndex];
     const currentAnswer = answers[currentQuestion.id as number];
 
@@ -129,6 +129,16 @@ export default function RespondentFlow() {
   }
 
   const currentQuestion = form.questions[currentIndex];
+  
+  // Safety check - if no current question, show loading
+  if (!currentQuestion) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-white">
+        <Loader2 className="w-8 h-8 animate-spin text-gray-300" />
+      </div>
+    );
+  }
+
   const progressPercentage = form.questions.length > 0 
     ? ((currentIndex) / form.questions.length) * 100 
     : 0;

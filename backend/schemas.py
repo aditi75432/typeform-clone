@@ -28,9 +28,11 @@ class QuestionBase(BaseModel):
     @validator('type')
     def validate_question_type(cls, v):
         """Ensure question type is one of our supported types."""
+        # All supported question types based on requirements and implementation
         allowed_types = {
-            "short_text", "long_text", "multiple_choice", "rating", 
-            "email", "phone", "checkbox", "date", "time"
+            "short_text", "long_text", "multiple_choice", "dropdown", 
+            "email", "number", "yes_no", "rating", "checkbox", 
+            "date", "time", "phone"
         }
         if v not in allowed_types:
             raise ValueError(f"Question type must be one of {allowed_types}")
