@@ -20,6 +20,8 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
   }, [question.id]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Respect CJK IME composition: don't submit while composing.
+    if ((e.nativeEvent as any).isComposing || (e as any).keyCode === 229) return;
     if (e.key === 'Enter') {
       if (question.type === 'long_text' && e.shiftKey) return;
       e.preventDefault();
@@ -74,7 +76,7 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
                     onChange(choice);
                     setTimeout(() => onConfirm(), 400); 
                   }}
-                  className={`group flex items-center w-full min-h-[48px] p-2 rounded-md border text-left transition-all duration-200 shadow-sm ${
+                  className={`group relative flex items-center w-full min-h-[48px] p-2 rounded-md border text-left transition-all duration-200 shadow-sm ${
                     isSelected 
                       ? 'bg-blue-600/10 border-blue-600' 
                       : 'bg-blue-600/5 border-transparent hover:bg-blue-600/10 hover:border-blue-600/30'
@@ -113,7 +115,7 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
                     onChange(opt);
                     setTimeout(() => onConfirm(), 400);
                   }}
-                  className={`group flex items-center w-full min-h-[48px] p-2 rounded-md border text-left transition-all duration-200 shadow-sm ${
+                  className={`group relative flex items-center w-full min-h-[48px] p-2 rounded-md border text-left transition-all duration-200 shadow-sm ${
                     isSelected 
                       ? 'bg-blue-600/10 border-blue-600' 
                       : 'bg-blue-600/5 border-transparent hover:bg-blue-600/10 hover:border-blue-600/30'
@@ -126,6 +128,45 @@ export function FormQuestion({ question, value, onChange, onConfirm }: Props) {
                   </div>
                   <span className={`ml-3 text-lg leading-tight w-full pr-8 ${isSelected ? 'text-blue-900 font-medium' : 'text-blue-900'}`}>
                     {opt}
+                  </span>
+                  {isSelected && (
+                    <div className="absolute right-4 text-blue-600">
+                      <Check className="w-5 h-5 stroke-[3]" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        );
+      case 'dropdown':
+        const dropdownOptions = question.properties.choices || [];
+        return (
+          <div className="flex flex-col gap-2 mt-8 max-w-[360px]">
+            {dropdownOptions.map((option: string, idx: number) => {
+              const isSelected = value === option;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => {
+                    onChange(option);
+                    setTimeout(() => onConfirm(), 400);
+                  }}
+                  className={`group relative flex items-center w-full min-h-[48px] p-2 rounded-md border text-left transition-all duration-200 shadow-sm ${
+                    isSelected
+                      ? 'bg-blue-600/10 border-blue-600'
+                      : 'bg-blue-600/5 border-transparent hover:bg-blue-600/10 hover:border-blue-600/30'
+                  }`}
+                >
+                  <div className={`flex items-center justify-center w-7 h-7 rounded-[4px] border text-xs font-bold shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-blue-600 border-blue-600 text-white'
+                      : 'bg-white border-blue-900/20 text-blue-900 group-hover:border-blue-600/50'
+                  }`}>
+                    {String.fromCharCode(65 + idx)}
+                  </div>
+                  <span className={`ml-3 text-lg leading-tight w-full pr-8 ${isSelected ? 'text-blue-900 font-medium' : 'text-blue-900'}`}>
+                    {option}
                   </span>
                   {isSelected && (
                     <div className="absolute right-4 text-blue-600">
