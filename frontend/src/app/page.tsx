@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { FormListItem } from '@/types';
 import { useToast } from '@/components/Toast';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import {
   Plus,
   Loader2,
@@ -175,19 +176,20 @@ export default function Dashboard() {
     typeof window !== 'undefined' && shareModalId ? `${window.location.origin}/to/${shareModalId}` : '';
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-[var(--bg)] flex flex-col">
       {/* Top navigation bar */}
-      <header className="h-16 border-b border-gray-200 flex items-center justify-between px-6 shrink-0 sticky top-0 bg-white z-30">
+      <header className="h-16 border-b border-[var(--border)] flex items-center justify-between px-6 shrink-0 sticky top-0 bg-[var(--bg)] z-30">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-md bg-[#262627] flex items-center justify-center">
             <span className="text-white font-black text-lg leading-none tracking-tighter">T</span>
           </div>
           <span className="font-bold text-[15px] text-[#262627] tracking-tight">Typeform</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-2 text-sm text-gray-500">
             <span className="hidden md:inline">Free plan</span>
           </div>
+          <ThemeToggle />
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
             DC
           </div>
