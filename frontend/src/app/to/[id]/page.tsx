@@ -1,11 +1,10 @@
-// frontend/src/app/to/[id]/page.tsx
 'use client';
 
-import { useEffect, useCallback, useState } from 'react';
+import { useEffect, useCallback, useState, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api';
-import { Form } from '@/types';
+import { Form, LogicJump } from '@/types';
 import { FormQuestion } from '@/components/FormQuestion';
 import { Loader2, ChevronUp, ChevronDown, Lock } from 'lucide-react';
 
@@ -16,7 +15,7 @@ function validateAnswer(question: any, value: string): string | null {
   if (question.is_required && !v) {
     return 'This question requires an answer.';
   }
-  if (!v) return null; // Optional, nothing entered — fine
+  if (!v) return null;
 
   if (question.type === 'email') {
     const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,6 +27,44 @@ function validateAnswer(question: any, value: string): string | null {
   }
 
   return null;
+}
+
+/**
+ * Evaluate logic jump rules for a question.
+ * Returns the target question ID (or null = end form), or 'next' if no rule matches.
+ */
+function evaluateLogicJumps(
+  jumps: LogicJump[] | undefined,
+  answer: string
+): number | null | 'next' {
+  if (!jumps || jumps.length === 0) return 'next';
+
+  for (const jump of jumps) {
+    const v = answer.trim();
+    let match = false;
+
+    switch (jump.condition) {
+      case 'equals':
+        match = v.toLowerCase() === jump.value.toLowerCase();
+        break;
+      case 'not_equals':
+        match = v.toLowerCase() !== jump.value.toLowerCase();
+        break;
+      case 'contains':
+        match = v.toLowerCase().includes(jump.value.toLowerCase());
+        break;
+      case 'answered':
+        match = v.length > 0;
+        break;
+      case 'not_answered':
+        match = v.length === 0;
+        break;
+    }
+
+    if (match) return jump.target_question_id;
+  }
+
+  return 'next';
 }
 
 export default function RespondentFlow() {
@@ -46,6 +83,11 @@ export default function RespondentFlow() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const [direction, setDirection] = useState(1);
+
+  // Partial-response auto-save
+  const partialSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const partialResponseIdRef = useRef<number | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   useEffect(() => {
     const fetchForm = async () => {
@@ -67,12 +109,39 @@ export default function RespondentFlow() {
     if (formId) fetchForm();
   }, [formId]);
 
+  // Auto-save partial response after 1.5s of answer inactivity
+  const autoSavePartial = useCallback(
+    (currentAnswers: Record<number, string>, formData: Form) => {
+      if (partialSaveRef.current) clearTimeout(partialSaveRef.current);
+      partialSaveRef.current = setTimeout(async () => {
+        if (Object.keys(currentAnswers).length === 0) return;
+        setSaveStatus('saving');
+        try {
+          const formatted = Object.entries(currentAnswers).map(([qId, val]) => ({
+            question_id: Number(qId),
+            value: val,
+          }));
+          await api.submitResponse(formData.id, {
+            is_completed: false,
+            answers: formatted,
+          });
+          setSaveStatus('saved');
+          setTimeout(() => setSaveStatus('idle'), 2000);
+        } catch {
+          setSaveStatus('idle');
+        }
+      }, 1500);
+    },
+    []
+  );
+
   const handleAnswerChange = (val: string) => {
     if (!form || !form.questions[currentIndex]) return;
     const currentQuestion = form.questions[currentIndex];
-    setAnswers((prev) => ({ ...prev, [currentQuestion.id as number]: val }));
-    // Clear error on change
+    const newAnswers = { ...answers, [currentQuestion.id as number]: val };
+    setAnswers(newAnswers);
     if (validationError) setValidationError(null);
+    autoSavePartial(newAnswers, form);
   };
 
   const handleNext = useCallback(async () => {
@@ -89,27 +158,51 @@ export default function RespondentFlow() {
     setValidationError(null);
     setDirection(1);
 
+    // Evaluate logic jumps
+    const jumpTarget = evaluateLogicJumps(currentQuestion.logic_jumps, currentAnswer);
+
+    if (jumpTarget === null) {
+      // Logic jump says end the form immediately
+      await submitForm(true);
+      return;
+    }
+
+    if (jumpTarget !== 'next') {
+      // Jump to a specific question by ID
+      const targetIdx = form.questions.findIndex((q) => q.id === jumpTarget);
+      if (targetIdx !== -1) {
+        setCurrentIndex(targetIdx);
+        return;
+      }
+    }
+
+    // Normal sequential flow
     if (currentIndex < form.questions.length - 1) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      setIsSubmitting(true);
-      try {
-        const formattedAnswers = Object.keys(answers).map((qId) => ({
-          question_id: Number(qId),
-          value: answers[Number(qId)],
-        }));
-        await api.submitResponse(form.id, {
-          is_completed: true,
-          answers: formattedAnswers,
-        });
-        setIsFinished(true);
-      } catch {
-        setValidationError('Failed to submit. Please try again.');
-      } finally {
-        setIsSubmitting(false);
-      }
+      await submitForm(true);
     }
   }, [form, currentIndex, answers]);
+
+  const submitForm = async (completed: boolean) => {
+    if (!form) return;
+    setIsSubmitting(true);
+    try {
+      const formattedAnswers = Object.entries(answers).map(([qId, val]) => ({
+        question_id: Number(qId),
+        value: val,
+      }));
+      await api.submitResponse(form.id, {
+        is_completed: completed,
+        answers: formattedAnswers,
+      });
+      setIsFinished(true);
+    } catch {
+      setValidationError('Failed to submit. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handlePrev = useCallback(() => {
     if (currentIndex > 0) {
@@ -122,7 +215,6 @@ export default function RespondentFlow() {
   // Global keyboard navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Don't intercept inside inputs/textareas (except Enter for advance)
       const target = e.target as HTMLElement;
       const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
 
@@ -138,6 +230,13 @@ export default function RespondentFlow() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [handleNext, handlePrev]);
+
+  // Derive theme styles from form theme settings
+  const theme = form?.theme;
+  const bgColor = theme?.backgroundColor || '#ffffff';
+  const qColor = theme?.questionColor || '#111827';
+  const btnColor = theme?.buttonColor || '#2563eb';
+  const fontFamily = theme?.fontFamily || 'Inter';
 
   if (isLoading) {
     return (
@@ -177,22 +276,29 @@ export default function RespondentFlow() {
 
   if (isFinished) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-white text-center px-4">
+      <div
+        className="h-screen w-screen flex flex-col items-center justify-center text-center px-4"
+        style={{ backgroundColor: bgColor, fontFamily }}
+      >
         <motion.div
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.6, ease: 'easeOut' }}
           className="max-w-md mx-auto"
         >
-          <h1 className="text-[32px] sm:text-4xl font-normal text-gray-900 mb-4 leading-tight">
+          <h1
+            className="text-[32px] sm:text-4xl font-normal mb-4 leading-tight"
+            style={{ color: qColor }}
+          >
             Thanks for completing this form
           </h1>
-          <p className="text-xl sm:text-2xl font-light text-gray-500 mb-8 leading-relaxed">
+          <p className="text-xl sm:text-2xl font-light mb-8 leading-relaxed" style={{ color: qColor, opacity: 0.65 }}>
             Now create your own — it&apos;s free, easy, and beautiful.
           </p>
           <button
             onClick={() => (window.location.href = '/')}
-            className="bg-[#191919] text-white px-8 py-3.5 rounded-md font-bold text-lg hover:bg-black transition-colors"
+            className="px-8 py-3.5 rounded-md font-bold text-lg text-white hover:opacity-90 transition-colors"
+            style={{ backgroundColor: btnColor }}
           >
             Create a typeform
           </button>
@@ -220,19 +326,29 @@ export default function RespondentFlow() {
   };
 
   return (
-    <div className="h-screen w-screen bg-white flex flex-col overflow-hidden relative font-sans">
+    <div
+      className="h-screen w-screen flex flex-col overflow-hidden relative"
+      style={{ backgroundColor: bgColor, fontFamily }}
+    >
       {/* Top Progress Bar */}
-      <div className="absolute top-0 left-0 w-full h-[2px] bg-gray-200 z-50">
+      <div className="absolute top-0 left-0 w-full h-[2px] z-50" style={{ backgroundColor: `${btnColor}22` }}>
         <div
-          className="h-full bg-blue-600 transition-all duration-500 ease-out"
-          style={{ width: `${progressPercentage}%` }}
+          className="h-full transition-all duration-500 ease-out"
+          style={{ width: `${progressPercentage}%`, backgroundColor: btnColor }}
         />
       </div>
 
       {/* Question count indicator */}
-      <div className="absolute top-4 right-6 z-50 text-xs text-gray-400 font-medium tabular-nums">
+      <div className="absolute top-4 right-6 z-50 text-xs font-medium tabular-nums" style={{ color: qColor, opacity: 0.45 }}>
         {currentIndex + 1} / {form.questions.length}
       </div>
+
+      {/* Partial save indicator */}
+      {saveStatus !== 'idle' && (
+        <div className="absolute top-4 left-6 z-50 text-xs font-medium" style={{ color: qColor, opacity: 0.45 }}>
+          {saveStatus === 'saving' ? 'Saving...' : 'Progress saved'}
+        </div>
+      )}
 
       {/* Main container */}
       <div className="flex-1 w-full h-full relative overflow-hidden">
@@ -261,12 +377,25 @@ export default function RespondentFlow() {
               transition={{ duration: 0.4, ease: 'easeOut' }}
               className="w-full flex flex-col items-center"
             >
-              <FormQuestion
-                question={currentQuestion}
-                value={answers[currentQuestion.id as number] || ''}
-                onChange={handleAnswerChange}
-                onConfirm={handleNext}
-              />
+              {/* Override question color and button color via CSS vars for sub-components */}
+              <style>{`
+                .tf-respondent-q { color: ${qColor} !important; }
+                .tf-respondent-q .text-gray-900 { color: ${qColor} !important; }
+                .tf-respondent-q .text-gray-500 { color: ${qColor}99 !important; }
+                .tf-respondent-q .bg-blue-600 { background-color: ${btnColor} !important; }
+                .tf-respondent-q .hover\\:bg-blue-700:hover { background-color: ${btnColor}dd !important; }
+                .tf-respondent-q .text-blue-600 { color: ${btnColor} !important; }
+                .tf-respondent-q .border-blue-600 { border-color: ${btnColor} !important; }
+                .tf-respondent-q .bg-blue-600\\/10 { background-color: ${btnColor}1a !important; }
+              `}</style>
+              <div className="tf-respondent-q w-full flex flex-col items-center">
+                <FormQuestion
+                  question={currentQuestion}
+                  value={answers[currentQuestion.id as number] || ''}
+                  onChange={handleAnswerChange}
+                  onConfirm={handleNext}
+                />
+              </div>
 
               {/* Inline validation error */}
               <AnimatePresence>
@@ -292,32 +421,38 @@ export default function RespondentFlow() {
       <div className="absolute bottom-6 left-6 z-50">
         <a
           href="/"
-          className="inline-flex items-center px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs font-semibold rounded transition-colors"
+          className="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded transition-colors"
+          style={{ backgroundColor: `${qColor}11`, color: `${qColor}88` }}
         >
           Powered by Typeform
         </a>
       </div>
 
       {/* Navigation controls */}
-      <div className="absolute bottom-6 right-6 z-50 flex items-center shadow-md rounded-md overflow-hidden border border-gray-200 bg-white">
+      <div
+        className="absolute bottom-6 right-6 z-50 flex items-center shadow-md rounded-md overflow-hidden border"
+        style={{ borderColor: `${btnColor}44` }}
+      >
         <button
           onClick={handlePrev}
           disabled={currentIndex === 0}
-          className="p-3 text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-300 transition-colors border-r border-gray-200/20 disabled:border-gray-200"
+          className="p-3 text-white transition-colors disabled:opacity-30"
+          style={{ backgroundColor: currentIndex === 0 ? `${qColor}22` : btnColor }}
           aria-label="Previous question"
         >
-          <ChevronUp className="w-6 h-6 stroke-[2.5]" />
+          <ChevronUp className="w-6 h-6 stroke-[2.5]" style={{ color: currentIndex === 0 ? qColor : '#fff' }} />
         </button>
         <button
           onClick={handleNext}
           disabled={isSubmitting}
-          className="p-3 text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 transition-colors"
+          className="p-3 text-white transition-colors disabled:opacity-60"
+          style={{ backgroundColor: btnColor }}
           aria-label="Next question"
         >
           {isSubmitting ? (
-            <Loader2 className="w-6 h-6 animate-spin" />
+            <Loader2 className="w-6 h-6 animate-spin text-white" />
           ) : (
-            <ChevronDown className="w-6 h-6 stroke-[2.5]" />
+            <ChevronDown className="w-6 h-6 stroke-[2.5] text-white" />
           )}
         </button>
       </div>

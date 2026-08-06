@@ -1,6 +1,6 @@
 // frontend/src/store/formStore.ts
 import { create } from 'zustand';
-import { Form, Question, QuestionType } from '@/types';
+import { Form, Question, QuestionType, FormThemeSettings, LogicJump } from '@/types';
 import { api } from '@/lib/api';
 
 interface FormState {
@@ -12,12 +12,14 @@ interface FormState {
   fetchForm: (id: number) => Promise<void>;
   updateFormTitle: (title: string) => void;
   togglePublish: () => void;
+  updateTheme: (theme: Partial<FormThemeSettings>) => void;
   
   // Question Actions
   addQuestion: (type: QuestionType) => void;
   updateQuestion: (index: number, updates: Partial<Question>) => void;
   deleteQuestion: (index: number) => void;
   reorderQuestions: (oldIndex: number, newIndex: number) => void;
+  updateLogicJumps: (index: number, jumps: LogicJump[]) => void;
   
   // Save everything to backend
   saveForm: () => Promise<void>;
@@ -49,6 +51,14 @@ export const useFormStore = create<FormState>((set, get) => ({
   togglePublish: () => {
     set((state) => ({
       form: state.form ? { ...state.form, is_published: !state.form.is_published } : null,
+    }));
+  },
+
+  updateTheme: (themeUpdates) => {
+    set((state) => ({
+      form: state.form
+        ? { ...state.form, theme: { ...(state.form.theme || {}), ...themeUpdates } as FormThemeSettings }
+        : null,
     }));
   },
 
@@ -104,6 +114,15 @@ export const useFormStore = create<FormState>((set, get) => ({
     });
   },
 
+  updateLogicJumps: (index: number, jumps: LogicJump[]) => {
+    set((state) => {
+      if (!state.form) return state;
+      const newQuestions = [...state.form.questions];
+      newQuestions[index] = { ...newQuestions[index], logic_jumps: jumps };
+      return { form: { ...state.form, questions: newQuestions } };
+    });
+  },
+
   reorderQuestions: (oldIndex: number, newIndex: number) => {
     set((state) => {
       if (!state.form) return state;
@@ -130,7 +149,8 @@ export const useFormStore = create<FormState>((set, get) => ({
       // 1. Update form metadata
       await api.updateForm(form.id, { 
         title: form.title, 
-        is_published: form.is_published 
+        is_published: form.is_published,
+        theme: form.theme || null,
       });
       
       // 2. Sync all questions
@@ -143,6 +163,7 @@ export const useFormStore = create<FormState>((set, get) => ({
         is_required: q.is_required,
         order: i, // Force sequential order
         properties: q.properties,
+        logic_jumps: q.logic_jumps || [],
       }));
       
       await api.syncQuestions(form.id, questionsPayload);

@@ -2,11 +2,11 @@
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Trash2, Type, List, Hash, ToggleLeft, Star, AlignLeft, Mail, ChevronDown } from 'lucide-react';
+import { GripVertical, Trash2, Type, List, Hash, ToggleLeft, Star, AlignLeft, Mail, ChevronDown, Paperclip } from 'lucide-react';
 import { QuestionType } from '@/types';
 
 interface Props {
-  id: string; // Required by dnd-kit
+  id: string;
   index: number;
   title: string;
   type: QuestionType;
@@ -15,7 +15,6 @@ interface Props {
   onDelete: () => void;
 }
 
-// A helper to map our question types to nice icons
 const getQuestionIcon = (type: QuestionType) => {
   switch (type) {
     case 'short_text': return <Type className="w-4 h-4" />;
@@ -26,12 +25,12 @@ const getQuestionIcon = (type: QuestionType) => {
     case 'yes_no': return <ToggleLeft className="w-4 h-4" />;
     case 'rating': return <Star className="w-4 h-4" />;
     case 'email': return <Mail className="w-4 h-4" />;
+    case 'file_upload': return <Paperclip className="w-4 h-4" />;
     default: return <Type className="w-4 h-4" />;
   }
 };
 
 export function SortableSidebarItem({ id, index, title, type, isActive, onClick, onDelete }: Props) {
-  // useSortable hooks this component into the dnd-kit engine
   const {
     attributes,
     listeners,
@@ -41,11 +40,9 @@ export function SortableSidebarItem({ id, index, title, type, isActive, onClick,
     isDragging,
   } = useSortable({ id });
 
-  // Apply the physical movement transformations calculated by dnd-kit
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    // Bring the dragged item to the front and lower its opacity slightly
     zIndex: isDragging ? 10 : 1,
     opacity: isDragging ? 0.5 : 1,
   };
@@ -53,31 +50,42 @@ export function SortableSidebarItem({ id, index, title, type, isActive, onClick,
   return (
     <div
       ref={setNodeRef}
-      style={style}
+      style={{
+        ...style,
+        backgroundColor: isActive ? 'var(--surface)' : 'transparent',
+        outline: isActive ? '1px solid var(--border)' : 'none',
+      }}
       onClick={onClick}
-      className={`group flex items-center justify-between px-2.5 py-2 mb-1 rounded-lg cursor-pointer transition-colors ${
-        isActive
-          ? 'bg-blue-50 ring-1 ring-blue-200'
-          : 'hover:bg-gray-50'
-      }`}
+      className="group flex items-center justify-between px-2.5 py-2 mb-1 rounded-lg cursor-pointer transition-colors hover:bg-[var(--surface)]"
     >
       <div className="flex items-center gap-2 overflow-hidden">
-        {/* The Drag Handle: We attach 'listeners' here so you can only drag by the handle, 
-            allowing the rest of the card to be clickable for selection */}
         <div
           {...attributes}
           {...listeners}
-          className="cursor-grab text-gray-300 hover:text-gray-500 active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-          onClick={(e) => e.stopPropagation()} // Prevent selecting the item when starting a drag
+          className="cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+          style={{ color: 'var(--border)' }}
+          onClick={(e) => e.stopPropagation()}
         >
           <GripVertical className="w-4 h-4" />
         </div>
 
-        <div className={`flex items-center justify-center w-6 h-6 rounded-md shrink-0 ${isActive ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>
+        <div
+          className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
+          style={{
+            backgroundColor: isActive ? 'rgba(37,99,235,0.12)' : 'var(--surface)',
+            color: isActive ? '#2563eb' : 'var(--muted)',
+          }}
+        >
           {getQuestionIcon(type)}
         </div>
 
-        <span className={`text-sm truncate max-w-[140px] ${isActive ? 'font-semibold text-[#262627]' : 'font-medium text-gray-600'}`}>
+        <span
+          className="text-sm truncate max-w-[140px]"
+          style={{
+            fontWeight: isActive ? 600 : 500,
+            color: isActive ? 'var(--fg)' : 'var(--muted)',
+          }}
+        >
           {title || 'Untitled question'}
         </span>
       </div>
@@ -87,7 +95,8 @@ export function SortableSidebarItem({ id, index, title, type, isActive, onClick,
           e.stopPropagation();
           onDelete();
         }}
-        className="text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+        className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 hover:text-red-500"
+        style={{ color: 'var(--border)' }}
         title="Delete question"
       >
         <Trash2 className="w-4 h-4" />

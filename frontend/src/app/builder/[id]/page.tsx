@@ -1,10 +1,12 @@
-// frontend/src/app/builder/[id]/page.tsx
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFormStore } from '@/store/formStore';
 import { useToast } from '@/components/Toast';
+import { useAppTheme } from '@/components/ThemeProvider';
+import { ThemePanel } from '@/components/ThemePanel';
+import { LogicJumpsPanel } from '@/components/LogicJumpsPanel';
 import {
   Loader2,
   ChevronLeft,
@@ -21,7 +23,10 @@ import {
   Settings2,
   Palette,
   MessageSquare,
-  Lock,
+  Moon,
+  Sun,
+  GitBranch,
+  Paperclip,
 } from 'lucide-react';
 import {
   DndContext,
@@ -52,14 +57,16 @@ const QUESTION_TYPES: { type: QuestionType; label: string; icon: React.ReactNode
   { type: 'number', label: 'Number', icon: <Hash className="w-4 h-4" /> },
   { type: 'yes_no', label: 'Yes / No', icon: <ToggleLeft className="w-4 h-4" /> },
   { type: 'rating', label: 'Rating', icon: <Star className="w-4 h-4" /> },
+  { type: 'file_upload', label: 'File upload', icon: <Paperclip className="w-4 h-4" /> },
 ];
 
-type RightPanelTab = 'question' | 'theme' | 'ending';
+type RightPanelTab = 'question' | 'logic' | 'theme' | 'ending';
 
 export default function BuilderPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
+  const { isDark, toggle: toggleDark } = useAppTheme();
   const formId = Number(params.id);
 
   const {
@@ -73,6 +80,8 @@ export default function BuilderPage() {
     reorderQuestions,
     togglePublish,
     saveForm,
+    updateTheme,
+    updateLogicJumps,
   } = useFormStore();
 
   const [activeQuestionIndex, setActiveQuestionIndex] = useState<number>(0);
@@ -146,7 +155,7 @@ export default function BuilderPage() {
 
   if (isLoading && !form) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-white">
+      <div className="h-screen w-screen flex items-center justify-center" style={{ backgroundColor: 'var(--bg)' }}>
         <Loader2 className="w-7 h-7 animate-spin text-gray-300" />
       </div>
     );
@@ -154,7 +163,7 @@ export default function BuilderPage() {
 
   if (error) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-white">
+      <div className="h-screen w-screen flex flex-col items-center justify-center" style={{ backgroundColor: 'var(--bg)' }}>
         <p className="text-red-500 mb-4">{error}</p>
         <button onClick={() => router.push('/')} className="text-blue-600 hover:underline">
           Return to Dashboard
@@ -168,57 +177,77 @@ export default function BuilderPage() {
   const currentQuestion = form.questions[activeQuestionIndex];
 
   return (
-    <div className="h-screen flex flex-col bg-white overflow-hidden">
+    <div className="h-screen flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg)', color: 'var(--fg)' }}>
       {/* Top Navigation */}
-      <header className="h-14 border-b border-gray-200 flex items-center justify-between px-4 bg-white z-30 shrink-0">
+      <header
+        className="h-14 border-b flex items-center justify-between px-4 z-30 shrink-0"
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+      >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             onClick={() => router.push('/')}
-            className="p-2 hover:bg-gray-100 rounded-md transition-colors shrink-0"
+            className="p-2 rounded-md transition-colors shrink-0 hover:opacity-70"
             aria-label="Back to workspace"
           >
-            <ChevronLeft className="w-4 h-4 text-gray-600" />
+            <ChevronLeft className="w-4 h-4" style={{ color: 'var(--muted)' }} />
           </button>
-          <div className="w-7 h-7 rounded-md bg-[#262627] flex items-center justify-center shrink-0">
-            <span className="text-white font-black text-sm leading-none tracking-tighter">T</span>
+          <div className="w-7 h-7 rounded-md bg-[#262627] dark:bg-white flex items-center justify-center shrink-0">
+            <span className="text-white dark:text-[#262627] font-black text-sm leading-none tracking-tighter">T</span>
           </div>
           <input
             type="text"
             value={form.title}
             onChange={(e) => useFormStore.getState().updateFormTitle(e.target.value)}
-            className="font-semibold text-sm text-[#262627] border-none focus:ring-0 p-1.5 hover:bg-gray-50 focus:bg-gray-50 rounded w-56 min-w-0"
+            className="font-semibold text-sm border-none focus:ring-0 p-1.5 rounded w-56 min-w-0"
+            style={{ backgroundColor: 'transparent', color: 'var(--fg)' }}
           />
         </div>
 
         {/* Center tabs */}
         <nav className="hidden md:flex items-center gap-1 absolute left-1/2 -translate-x-1/2">
-          <span className="px-4 py-1.5 text-sm font-semibold text-[#262627] border-b-2 border-[#262627]">
+          <span
+            className="px-4 py-1.5 text-sm font-semibold border-b-2"
+            style={{ color: 'var(--fg)', borderColor: 'var(--fg)' }}
+          >
             Create
           </span>
           <button
             onClick={() => router.push(`/results/${form.id}`)}
-            className="px-4 py-1.5 text-sm font-medium text-gray-500 hover:text-[#262627] transition-colors"
+            className="px-4 py-1.5 text-sm font-medium transition-colors hover:opacity-80"
+            style={{ color: 'var(--muted)' }}
           >
             Results
           </button>
           <button
             onClick={() => router.push(`/builder/${form.id}/connect`)}
-            className="px-4 py-1.5 text-sm font-medium text-gray-500 hover:text-[#262627] transition-colors"
+            className="px-4 py-1.5 text-sm font-medium transition-colors hover:opacity-80"
+            style={{ color: 'var(--muted)' }}
           >
             Connect
           </button>
           <button
             onClick={() => router.push(`/builder/${form.id}/share`)}
-            className="px-4 py-1.5 text-sm font-medium text-gray-500 hover:text-[#262627] transition-colors"
+            className="px-4 py-1.5 text-sm font-medium transition-colors hover:opacity-80"
+            style={{ color: 'var(--muted)' }}
           >
             Share
           </button>
         </nav>
 
         <div className="flex items-center gap-2 justify-end flex-1">
+          {/* Dark mode toggle */}
+          <button
+            onClick={toggleDark}
+            className="p-2 rounded-md transition-colors hover:opacity-70"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
+          >
+            {isDark ? <Sun className="w-4 h-4" style={{ color: 'var(--muted)' }} /> : <Moon className="w-4 h-4" style={{ color: 'var(--muted)' }} />}
+          </button>
           <button
             onClick={() => window.open(`/to/${form.id}`, '_blank')}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors hover:opacity-80"
+            style={{ color: 'var(--muted)' }}
           >
             <Eye className="w-4 h-4" />
             <span className="hidden sm:inline">Preview</span>
@@ -226,14 +255,16 @@ export default function BuilderPage() {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className="px-4 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50"
+            className="px-4 py-1.5 text-sm font-medium border rounded-md transition-colors disabled:opacity-50 hover:opacity-80"
+            style={{ borderColor: 'var(--border)', color: 'var(--fg)', backgroundColor: 'var(--surface)' }}
           >
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save'}
           </button>
           <button
             onClick={handlePublish}
             disabled={isPublishing}
-            className="flex items-center gap-2 px-4 py-1.5 text-sm font-semibold bg-[#262627] text-white rounded-md hover:bg-black transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-1.5 text-sm font-semibold rounded-md transition-colors disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)', color: isDark ? 'var(--bg)' : '#ffffff' }}
           >
             {isPublishing ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -250,10 +281,16 @@ export default function BuilderPage() {
       <div className="flex-1 flex overflow-hidden">
 
         {/* Left Sidebar */}
-        <div className="w-72 border-r border-gray-200 bg-white flex flex-col overflow-hidden shrink-0">
-          <div className="flex items-center justify-between px-4 h-12 border-b border-gray-100 shrink-0">
-            <h2 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Content</h2>
-            <span className="text-xs text-gray-400">{form.questions.length}</span>
+        <div
+          className="w-72 border-r flex flex-col overflow-hidden shrink-0"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+        >
+          <div
+            className="flex items-center justify-between px-4 h-12 border-b shrink-0"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Content</h2>
+            <span className="text-xs" style={{ color: 'var(--muted)' }}>{form.questions.length}</span>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3">
@@ -288,34 +325,42 @@ export default function BuilderPage() {
             </DndContext>
 
             {form.questions.length === 0 && (
-              <p className="text-xs text-gray-400 text-center py-8 px-4 leading-relaxed">
+              <p className="text-xs text-center py-8 px-4 leading-relaxed" style={{ color: 'var(--muted)' }}>
                 No questions yet. Add your first one below.
               </p>
             )}
           </div>
 
           {/* Add content button */}
-          <div className="p-3 border-t border-gray-100 shrink-0 relative" ref={addMenuRef}>
+          <div className="p-3 border-t shrink-0 relative" style={{ borderColor: 'var(--border)' }} ref={addMenuRef}>
             <button
               onClick={() => setAddMenuOpen((o) => !o)}
-              className="flex items-center justify-center gap-2 w-full py-2.5 text-sm font-semibold text-white bg-[#262627] rounded-lg hover:bg-black transition-colors"
+              className="flex items-center justify-center gap-2 w-full py-2.5 text-sm font-semibold rounded-lg transition-colors"
+              style={{ backgroundColor: 'var(--accent)', color: isDark ? 'var(--bg)' : '#ffffff' }}
             >
               <Plus className="w-4 h-4" />
               Add content
             </button>
 
             {addMenuOpen && (
-              <div className="absolute bottom-full left-3 right-3 mb-2 bg-white rounded-xl shadow-2xl border border-gray-200 p-1.5 z-40 max-h-[60vh] overflow-y-auto">
-                <p className="px-2.5 py-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+              <div
+                className="absolute bottom-full left-3 right-3 mb-2 rounded-xl shadow-2xl border p-1.5 z-40 max-h-[60vh] overflow-y-auto"
+                style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+              >
+                <p className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
                   Question types
                 </p>
                 {QUESTION_TYPES.map(({ type, label, icon }) => (
                   <button
                     key={type}
                     onClick={() => handleAddQuestion(type)}
-                    className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                    className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm transition-colors hover:bg-blue-50 hover:text-blue-700"
+                    style={{ color: 'var(--fg)' }}
                   >
-                    <span className="flex items-center justify-center w-7 h-7 rounded-md bg-gray-100 text-gray-500">
+                    <span
+                      className="flex items-center justify-center w-7 h-7 rounded-md text-gray-500"
+                      style={{ backgroundColor: 'var(--surface)' }}
+                    >
                       {icon}
                     </span>
                     {label}
@@ -335,26 +380,38 @@ export default function BuilderPage() {
             />
           ) : (
             <div className="text-center max-w-sm">
-              <div className="w-14 h-14 rounded-2xl bg-white shadow-sm border border-gray-200 flex items-center justify-center mx-auto mb-4">
-                <Plus className="w-6 h-6 text-gray-400" />
+              <div
+                className="w-14 h-14 rounded-2xl shadow-sm border flex items-center justify-center mx-auto mb-4"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+              >
+                <Plus className="w-6 h-6" style={{ color: 'var(--muted)' }} />
               </div>
-              <p className="text-lg font-medium text-[#262627] mb-1">Start building your typeform</p>
-              <p className="text-sm text-gray-500">
-                Click <span className="font-semibold text-[#262627]">Add content</span> on the left to add your first question.
+              <p className="text-lg font-medium mb-1" style={{ color: 'var(--fg)' }}>Start building your typeform</p>
+              <p className="text-sm" style={{ color: 'var(--muted)' }}>
+                Click <span className="font-semibold" style={{ color: 'var(--fg)' }}>Add content</span> on the left to add your first question.
               </p>
             </div>
           )}
         </div>
 
         {/* Right Sidebar: tabbed settings */}
-        <div className="w-72 border-l border-gray-200 bg-white overflow-hidden shrink-0 hidden lg:flex flex-col">
+        <div
+          className="w-72 border-l overflow-hidden shrink-0 hidden lg:flex flex-col"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}
+        >
           {/* Tab bar */}
-          <div className="flex items-center border-b border-gray-100 shrink-0">
+          <div className="flex items-center border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
             <TabButton
               icon={<Settings2 className="w-4 h-4" />}
               label="Question"
               active={rightTab === 'question'}
               onClick={() => setRightTab('question')}
+            />
+            <TabButton
+              icon={<GitBranch className="w-4 h-4" />}
+              label="Logic"
+              active={rightTab === 'logic'}
+              onClick={() => setRightTab('logic')}
             />
             <TabButton
               icon={<Palette className="w-4 h-4" />}
@@ -379,12 +436,32 @@ export default function BuilderPage() {
                     onChange={(updates) => updateQuestion(activeQuestionIndex, updates)}
                   />
                 ) : (
-                  <p className="text-sm text-gray-400">Select a question to edit its settings.</p>
+                  <p className="text-sm" style={{ color: 'var(--muted)' }}>Select a question to edit its settings.</p>
                 )}
               </>
             )}
 
-            {rightTab === 'theme' && <ThemePlaceholder />}
+            {rightTab === 'logic' && (
+              <>
+                {currentQuestion ? (
+                  <LogicJumpsPanel
+                    question={currentQuestion}
+                    allQuestions={form.questions}
+                    onChange={(jumps) => updateLogicJumps(activeQuestionIndex, jumps)}
+                  />
+                ) : (
+                  <p className="text-sm" style={{ color: 'var(--muted)' }}>Select a question to add logic rules.</p>
+                )}
+              </>
+            )}
+
+            {rightTab === 'theme' && (
+              <ThemePanel
+                theme={form.theme || {}}
+                onChange={(updates) => updateTheme(updates)}
+              />
+            )}
+
             {rightTab === 'ending' && <EndingPlaceholder />}
           </div>
         </div>
@@ -407,11 +484,12 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`flex-1 flex flex-col items-center gap-0.5 px-2 py-2.5 text-[11px] font-semibold transition-colors border-b-2 ${
+      className={`flex-1 flex flex-col items-center gap-0.5 px-1 py-2.5 text-[10px] font-semibold transition-colors border-b-2 ${
         active
-          ? 'text-[#262627] border-[#262627]'
-          : 'text-gray-400 border-transparent hover:text-gray-600'
+          ? 'border-blue-600 text-blue-600'
+          : 'border-transparent hover:opacity-70'
       }`}
+      style={active ? {} : { color: 'var(--muted)' }}
     >
       {icon}
       {label}
@@ -419,99 +497,44 @@ function TabButton({
   );
 }
 
-function ThemePlaceholder() {
-  const COLORS = [
-    { label: 'Midnight', bg: '#262627', text: '#fff' },
-    { label: 'Ocean', bg: '#1e40af', text: '#fff' },
-    { label: 'Forest', bg: '#065f46', text: '#fff' },
-    { label: 'Rose', bg: '#9f1239', text: '#fff' },
-    { label: 'Sand', bg: '#92400e', text: '#fff' },
-    { label: 'Slate', bg: '#475569', text: '#fff' },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        <Lock className="w-3.5 h-3.5 shrink-0" />
-        <span>Custom themes — coming soon</span>
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Background color</p>
-        <div className="grid grid-cols-3 gap-2">
-          {COLORS.map((c) => (
-            <button
-              key={c.label}
-              disabled
-              title={c.label}
-              className="h-10 rounded-lg border-2 border-transparent opacity-60 cursor-not-allowed transition-all"
-              style={{ background: c.bg }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Font</p>
-        <div className="space-y-1.5">
-          {['Inter', 'Playfair Display', 'Space Grotesk', 'Roboto Mono'].map((font) => (
-            <button
-              key={font}
-              disabled
-              className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-400 cursor-not-allowed opacity-60"
-            >
-              <span style={{ fontFamily: font }}>{font}</span>
-              <Lock className="w-3 h-3" />
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function EndingPlaceholder() {
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        <Lock className="w-3.5 h-3.5 shrink-0" />
-        <span>Custom ending screen — coming soon</span>
-      </div>
-
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Thank-you title</p>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>
+          Thank-you title
+        </p>
         <input
           disabled
           placeholder="Thanks for completing this form"
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+          className="w-full px-3 py-2 text-sm border rounded-lg cursor-not-allowed opacity-50"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--muted)' }}
         />
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Subtitle</p>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>
+          Subtitle
+        </p>
         <textarea
           disabled
-          placeholder="Now create your own — it&apos;s free, easy, and beautiful."
+          placeholder="Now create your own — it's free, easy, and beautiful."
           rows={3}
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed resize-none"
+          className="w-full px-3 py-2 text-sm border rounded-lg cursor-not-allowed resize-none opacity-50"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--muted)' }}
         />
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Button label</p>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--muted)' }}>
+          Button label
+        </p>
         <input
           disabled
           placeholder="Create a typeform"
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+          className="w-full px-3 py-2 text-sm border rounded-lg cursor-not-allowed opacity-50"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--muted)' }}
         />
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Show social share</p>
-        <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg opacity-60">
-          <span className="text-sm text-gray-400">Social sharing buttons</span>
-          <div className="w-8 h-4 rounded-full bg-gray-300" />
-        </div>
       </div>
     </div>
   );

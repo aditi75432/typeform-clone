@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
+import { AppThemeProvider } from "@/components/ThemeProvider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -23,11 +24,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} h-full bg-white antialiased`}>
-      <body className="min-h-full flex flex-col bg-white text-[#262627]">
-        <ToastProvider>
-          {children}
-        </ToastProvider>
+    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col" style={{ backgroundColor: 'var(--bg)', color: 'var(--fg)' }}>
+        <AppThemeProvider>
+          <ToastProvider>
+            {children}
+          </ToastProvider>
+        </AppThemeProvider>
       </body>
     </html>
   );

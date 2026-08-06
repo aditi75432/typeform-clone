@@ -17,6 +17,11 @@ from datetime import datetime
 # ==========================================
 # QUESTION SCHEMAS
 # ==========================================
+class LogicJumpSchema(BaseModel):
+    condition: str  # equals | not_equals | contains | answered | not_answered
+    value: str = ""
+    target_question_id: Optional[int] = None  # None = end form
+
 class QuestionBase(BaseModel):
     type: str  # Examples: "short_text", "long_text", "multiple_choice", "rating", "email", "phone"
     title: str
@@ -24,6 +29,7 @@ class QuestionBase(BaseModel):
     is_required: bool = False
     order: int = Field(..., ge=0)  # Order must be non-negative
     properties: Dict[str, Any] = {}  # Handles type-specific config like dropdown choices
+    logic_jumps: List[LogicJumpSchema] = []  # Conditional branching rules
     
     @validator('type')
     def validate_question_type(cls, v):
@@ -32,7 +38,7 @@ class QuestionBase(BaseModel):
         allowed_types = {
             "short_text", "long_text", "multiple_choice", "dropdown", 
             "email", "number", "yes_no", "rating", "checkbox", 
-            "date", "time", "phone"
+            "date", "time", "phone", "file_upload"
         }
         if v not in allowed_types:
             raise ValueError(f"Question type must be one of {allowed_types}")
@@ -79,6 +85,7 @@ class FormCreate(FormBase):
 class FormUpdate(FormBase):
     title: Optional[str] = None
     is_published: Optional[bool] = None
+    theme: Optional[Dict[str, Any]] = None  # Custom theme (colors, fonts)
 
 class FormResponseModel(FormBase):
     id: int
@@ -86,6 +93,7 @@ class FormResponseModel(FormBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     questions: List[QuestionResponse] = []
+    theme: Optional[Dict[str, Any]] = None
     
     # ConfigDict allows Pydantic to read from SQLAlchemy ORM models directly
     model_config = ConfigDict(from_attributes=True)

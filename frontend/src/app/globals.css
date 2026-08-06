@@ -2,12 +2,52 @@
 
 @theme {
   --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Design tokens */
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+}
+
+/* ============================================================
+   LIGHT MODE (default)
+   ============================================================ */
+:root {
+  --bg: #ffffff;
+  --fg: #262627;
+  --surface: #fafafa;
+  --surface-hover: #f3f4f6;
+  --border: #e5e7eb;
+  --muted: #6b7280;
+  --accent: #262627;
+  --accent-hover: #000000;
+  color-scheme: light;
+}
+
+/* ============================================================
+   DARK MODE
+   ============================================================ */
+[data-theme="dark"] {
+  --bg: #0f0f10;
+  --fg: #f4f4f5;
+  --surface: #1a1a1b;
+  --surface-hover: #27272a;
+  --border: #2e2e30;
+  --muted: #a1a1aa;
+  --accent: #f4f4f5;
+  --accent-hover: #ffffff;
+  color-scheme: dark;
 }
 
 html,
 body {
-  background-color: #ffffff;
-  color: #262627;
+  background-color: var(--bg);
+  color: var(--fg);
   font-family: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -26,8 +66,8 @@ body {
 
 /* Subtle dotted workspace canvas used in the builder */
 .tf-canvas {
-  background-color: #fafafa;
-  background-image: radial-gradient(#e6e6e6 1px, transparent 1px);
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 

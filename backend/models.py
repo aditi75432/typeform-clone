@@ -37,6 +37,9 @@ class Form(Base):
     # Automatically track when forms are created and updated
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Custom theme (colors, fonts) stored as JSON. Null means default styling.
+    theme = Column(JSON, nullable=True, default=None)
 
     owner = relationship("User", back_populates="forms")
     questions = relationship("Question", back_populates="form", cascade="all, delete-orphan")
@@ -63,6 +66,11 @@ class Question(Base):
     # JSON field is critical here. It stores type-specific configurations.
     # Example for multiple choice: {"choices": ["Option 1", "Option 2"]}
     properties = Column(JSON, default={})
+    
+    # Logic jump rules for conditional branching. Each rule specifies a condition
+    # and a target question ID (or null = end form).
+    # Example: [{"condition": "equals", "value": "Yes", "target_question_id": 5}]
+    logic_jumps = Column(JSON, default=[])
 
     form = relationship("Form", back_populates="questions")
     answers = relationship("Answer", back_populates="question", cascade="all, delete-orphan")
