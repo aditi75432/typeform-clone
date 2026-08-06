@@ -60,9 +60,11 @@ export function QuestionSettings({ question, onChange }: Props) {
       </div>
 
       {/* Type-Specific Settings */}
-      {question.type === 'multiple_choice' && (
+      {(question.type === 'multiple_choice' || question.type === 'dropdown') && (
         <div className="pt-6 border-t border-gray-200">
-          <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Choices</h3>
+          <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">
+            {question.type === 'dropdown' ? 'Dropdown options' : 'Choices'}
+          </h3>
           
           <div className="space-y-2">
             {(question.properties.choices || []).map((choice: string, idx: number) => (
