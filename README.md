@@ -1,6 +1,18 @@
 # Typeform Clone
 
-A full-stack conversational form builder inspired by Typeform. Built with Next.js 16 (App Router) + TypeScript on the frontend and FastAPI + SQLite on the backend.
+A full-stack, conversational form builder designed to replicate the intuitive user experience of modern data collection platforms like Typeform.
+The application features a dynamic drag-and-drop builder for creators and a seamless, animated, one-question-at-a-time interface for respondents.
+
+### Architecture & Tech Stack
+
+**Frontend**
+* **Next.js 16 (App Router):** For server-side rendering, routing, and optimized performance.
+* **TypeScript:** Ensuring end-to-end type safety and predictable component behavior.
+* **Tailwind CSS & Framer Motion:** For pixel-perfect styling and complex physics-based layout animations.
+
+**Backend**
+* **FastAPI:** A modern, high-performance Python framework handling asynchronous API routing and data validation.
+* **SQLite & SQLAlchemy:** Providing a lightweight, robust relational database structure and ORM for data persistence.
 
 ---
 
