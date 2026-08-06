@@ -18,7 +18,6 @@ A full-stack conversational form builder inspired by Typeform. Built with Next.j
 10. [Bonus Features](#bonus-features)
 11. [Deployment](#deployment)
 12. [Troubleshooting](#troubleshooting)
-13. [Known Limitations / Coming Soon](#known-limitations--coming-soon)
 
 ---
 
@@ -26,11 +25,12 @@ A full-stack conversational form builder inspired by Typeform. Built with Next.j
 
 This project replicates the core Typeform experience:
 
-- A **form builder** (Create tab) where creators drag, reorder, and configure questions.
-- A **respondent flow** (`/to/:id`) presenting one question at a time with animated vertical slide transitions.
-- A **results dashboard** (Results tab) with aggregate analytics, per-question distributions, and individual response drill-downs.
+- A **form builder** (Create tab) where creators drag, reorder, and configure questions — including conditional logic jumps and a fully live custom theme editor.
+- A **respondent flow** (`/to/:id`) presenting one question at a time with animated vertical slide transitions, conditional branching, and automatic partial-response auto-save.
+- A **results dashboard** (`/results/:id`) with aggregate analytics, completion-rate tracking, per-question distributions, individual response drill-downs, and CSV export.
 - A **Connect tab** with placeholder integrations (Webhooks, Google Sheets, Slack, Zapier, Email).
 - A **Share tab** with a publish/unpublish toggle and copy-link flow.
+- **Dark mode** available globally via a toggle in the header, persisted across sessions.
 
 Authentication is mocked with a single hard-coded creator account (`creator@typeformclone.com`). All forms are scoped to that user.
 
@@ -59,40 +59,44 @@ Authentication is mocked with a single hard-coded creator account (`creator@type
 
 ```
 typeform-clone/
-├── README.md                            # This file (single source of truth)
+├── README.md
 │
 ├── backend/
-│   ├── main.py                          # FastAPI app — all route handlers + validation
-│   ├── models.py                        # SQLAlchemy ORM models
-│   ├── schemas.py                       # Pydantic request/response schemas
-│   ├── database.py                      # DB engine, session factory, Base
-│   ├── requirements.txt                 # Python dependencies
-│   └── typeform.db                      # SQLite database (auto-created on startup)
+│   ├── main.py          # FastAPI app — all route handlers, file upload endpoint
+│   ├── models.py        # SQLAlchemy ORM models (logic_jumps + theme JSON columns)
+│   ├── schemas.py       # Pydantic request/response schemas (LogicJumpSchema added)
+│   ├── database.py      # DB engine, session factory, Base
+│   ├── requirements.txt # Python dependencies
+│   ├── uploads/         # Uploaded files from file_upload questions (auto-created)
+│   └── typeform.db      # SQLite database (auto-created on startup)
 │
 └── frontend/
     ├── package.json
     ├── next.config.ts
     └── src/
         ├── app/
-        │   ├── layout.tsx               # Root layout + ToastProvider
-        │   ├── globals.css              # Tailwind v4 theme tokens
-        │   ├── page.tsx                 # Dashboard (workspace)
+        │   ├── layout.tsx               # Root layout + ToastProvider + AppThemeProvider
+        │   ├── globals.css              # Tailwind v4 tokens + dark-mode CSS variables
+        │   ├── page.tsx                 # Dashboard (workspace) — dark mode aware
         │   ├── builder/[id]/
-        │   │   ├── page.tsx             # Form builder (Create tab)
+        │   │   ├── page.tsx             # Builder: Create / Theme / Logic / Ending tabs
         │   │   ├── connect/page.tsx     # Connect tab
         │   │   └── share/page.tsx       # Share tab
-        │   ├── results/[id]/page.tsx    # Results & analytics
-        │   └── to/[id]/page.tsx         # Respondent flow
+        │   ├── results/[id]/page.tsx    # Results, analytics, completion rate, CSV export
+        │   └── to/[id]/page.tsx         # Respondent flow — logic jumps + partial save
         ├── components/
-        │   ├── FormQuestion.tsx         # Renders a question for respondents
+        │   ├── FormQuestion.tsx         # Question renderer + FileUploadInput
         │   ├── QuestionEditor.tsx       # Editable question in the builder canvas
         │   ├── QuestionSettings.tsx     # Right-panel settings for a question
         │   ├── SortableSidebarItem.tsx  # Draggable question row in the sidebar
-        │   └── Toast.tsx                # Toast notification system (provider + hook)
+        │   ├── ThemePanel.tsx           # Live color/font theme editor
+        │   ├── LogicJumpsPanel.tsx      # Per-question conditional branching rules
+        │   ├── ThemeProvider.tsx        # AppThemeProvider + useAppTheme hook
+        │   └── Toast.tsx                # Toast notification system
         ├── lib/
         │   └── api.ts                   # All API calls (typed fetch wrapper)
         ├── store/
-        │   └── formStore.ts             # Zustand store for builder state
+        │   └── formStore.ts             # Zustand store (theme + logic_jumps actions)
         └── types/
             └── index.ts                 # Shared TypeScript interfaces
 ```
@@ -124,7 +128,7 @@ uvicorn main:app --reload --port 8000
 ```
 
 The API is now running at `http://localhost:8000`.
-The SQLite database (`typeform.db`) is auto-created on first startup.
+The SQLite database (`typeform.db`) and the `uploads/` directory are auto-created on first startup.
 Interactive docs: `http://localhost:8000/docs`
 
 ### 3. Start the frontend
@@ -175,54 +179,77 @@ No environment variables are required for local development. For production:
 - **Delete** with a confirmation prompt.
 - Search/filter forms by title.
 - Sidebar shows the total response count across all forms.
+- **Dark mode toggle** (sun/moon icon) in the header — persisted in `localStorage`.
 
 ### Form Builder — Create tab (`/builder/:id`)
 
-- **8 question types**: Short text, Long text, Multiple choice, Dropdown, Email, Number, Yes/No, Rating.
+- **12 question types**: Short text, Long text, Multiple choice, Dropdown, Email, Number, Yes/No, Rating, Checkbox, Date, Time, and **File upload**.
 - **Drag-and-drop reordering** in the left sidebar (powered by @dnd-kit).
 - **Inline title editing** for both the form name and each question.
-- **Right panel with 3 tabs:**
+- **Right panel with 4 tabs:**
   - **Question** — required toggle, optional description, choice list (MC/Dropdown), rating scale.
-  - **Theme** — background color swatches and font picker (coming soon, clearly labelled).
-  - **Ending** — thank-you title, subtitle, and CTA button label (coming soon, clearly labelled).
-- **Save** persists the full question list via a bulk-sync API call.
+  - **Logic** — per-question conditional jump rules (see Logic Jumps below).
+  - **Theme** — live color and font customisation (see Custom Themes below).
+  - **Ending** — thank-you title, subtitle, and CTA button label.
+- **Save** persists the full question list and theme via a bulk-sync API call.
 - **Publish / Update** button publishes a draft or saves changes to a live form.
 - Toast notifications confirm every save and publish action.
+- **Dark mode toggle** in the builder header.
+
+#### Logic Jumps (Conditional Branching)
+
+The **Logic** tab in the right panel lets creators add jump rules to any question:
+
+- **Condition types**: `equals`, `not equals`, `contains`, `is answered`, `is not answered`.
+- Each rule specifies a **target question** to jump to, or **End of form** to submit immediately.
+- Multiple rules per question are evaluated top-to-bottom; the first match wins.
+- If no rule matches, the form advances to the next question in sequence.
+- Logic is persisted as a `logic_jumps` JSON array in the database and evaluated in the respondent flow.
+
+#### Custom Themes
+
+The **Theme** tab provides a live preview of the form's visual style:
+
+- **Preset palettes** — one-click colour combinations.
+- **Background color**, **button color**, and **question text color** — each with a color picker and hex input.
+- **Font family** — choose from 6 options: Inter, Georgia, Playfair Display, Roboto Mono, Lato, Poppins.
+- Theme is applied in real-time in the builder preview and in the respondent flow.
+- Stored as a `theme` JSON object on the `forms` table.
 
 ### Connect tab (`/builder/:id/connect`)
 
 Placeholder integration cards with "Coming soon" badges:
 
-- Webhooks
-- Email notifications
-- Google Sheets
-- Slack
-- Zapier
+- Webhooks, Email notifications, Google Sheets, Slack, Zapier.
 
 ### Share tab (`/builder/:id/share`)
 
 - **Publish status card** — toggle publish state with a single button.
 - **Copy public link** — writes the respondent URL (`/to/:id`) to the clipboard.
-- Placeholder tiles for QR Code, Embed, Email campaign, and Team share (all clearly labelled coming soon).
+- Placeholder tiles for QR Code, Embed, Email campaign, and Team share.
 
 ### Respondent Flow (`/to/:id`)
 
 - One question per screen with **vertical slide animations** (Framer Motion spring physics).
+- **Custom theme** applied from the form's saved theme settings (background, button colour, font family).
+- **Conditional logic jumps** — the flow evaluates each question's rules on advance and skips to the specified target question instead of the next sequential one.
+- **Partial-response auto-save** — answers are debounce-saved to the backend every 1.5 s with `is_completed: false`, so partial progress is captured even if the respondent abandons the form.
 - **Top progress bar** showing how far through the form the respondent is.
 - **Question counter** (`3 / 8`) in the top-right corner.
-- **Keyboard navigation**: `Arrow Down` / `Arrow Up` to advance or go back (suppressed inside text inputs).
+- **Keyboard navigation**: `Arrow Down` / `Arrow Up` to advance or go back.
 - **Up/Down navigation buttons** fixed in the bottom-right corner.
-- **Client-side inline validation** — shows an error message and a shake animation on the current question.
-- **Unpublished guard** — shows a locked screen if the form has not been published yet.
+- **Client-side inline validation** with a shake animation on invalid submission.
+- **Unpublished guard** — shows a locked screen if the form has not been published.
 - **Thank-you screen** on successful submission.
+- **File upload questions** — drag-and-drop zone, with files POSTed to the backend `/upload` endpoint.
 
 ### Results tab (`/results/:id`)
 
-- **Summary stats**: total responses, completion count, and a completion-rate progress bar.
-- **Per-question stats**: answer count, skip count, and a value-distribution bar chart for choice/rating questions with the top answer highlighted.
-- **Individual response drill-down**: click any row in the responses table to open a modal showing every answer for that submission; navigate between responses with Prev / Next.
-- **CSV Export** button (calls `GET /forms/:id/export-csv`).
-- Full four-tab navigation bar (Create / Results / Connect / Share).
+- **Summary stats**: total responses, completed responses, partial responses, and a completion-rate progress bar.
+- **Per-question stats**: answer count, skip count, and a value-distribution bar chart for choice/rating questions.
+- **Individual response drill-down**: click any row in the responses table to open a modal with every answer; navigate between submissions with Prev/Next.
+- **CSV Export** — client-side generation downloads a file with Submission Date, Status (Completed/Partial), and one column per question.
+- **Dark mode** fully supported.
 
 ---
 
@@ -237,39 +264,43 @@ Interactive Swagger UI: `GET /docs`
 |---|---|---|
 | `GET` | `/forms` | List all forms for the default user (includes `response_count`). |
 | `POST` | `/forms` | Create a new form. Body: `{ "title": string }` |
-| `GET` | `/forms/:id` | Get a form with all its questions. |
-| `PUT` | `/forms/:id` | Update form metadata. Body: `{ "title"?, "is_published"? }` |
+| `GET` | `/forms/:id` | Get a form with all its questions, logic_jumps, and theme. |
+| `PUT` | `/forms/:id` | Update form metadata. Body: `{ "title"?, "is_published"?, "theme"? }` |
 | `DELETE` | `/forms/:id` | Delete a form and cascade-delete all questions and responses. |
 
 ### Questions
 
 | Method | Path | Description |
 |---|---|---|
-| `PUT` | `/forms/:id/questions` | Bulk-sync the full question list. Replaces all existing questions. |
+| `PUT` | `/forms/:id/questions` | Bulk-sync the full question list (logic_jumps included). Replaces all existing questions. |
 
 Question object shape:
 
 ```json
 {
-  "type": "short_text",
-  "title": "What is your name?",
+  "type": "multiple_choice",
+  "title": "Which plan are you on?",
   "description": null,
   "is_required": true,
   "order": 0,
-  "properties": {
-    "choices": ["Option A", "Option B"],
-    "scale": 5
-  }
+  "properties": { "choices": ["Free", "Pro", "Enterprise"] },
+  "logic_jumps": [
+    { "condition": "equals", "value": "Free", "target_question_id": 3 },
+    { "condition": "equals", "value": "Enterprise", "target_question_id": null }
+  ]
 }
 ```
 
-Allowed `type` values: `short_text`, `long_text`, `multiple_choice`, `dropdown`, `email`, `number`, `yes_no`, `rating`.
+Allowed `type` values: `short_text`, `long_text`, `multiple_choice`, `dropdown`, `email`, `number`, `yes_no`, `rating`, `checkbox`, `date`, `time`, `file_upload`.
+
+Logic jump `condition` values: `equals`, `not_equals`, `contains`, `answered`, `not_answered`.
+`target_question_id: null` means end the form immediately.
 
 ### Responses
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/forms/:id/responses` | Submit a response. Server validates required fields and type formats. |
+| `POST` | `/forms/:id/responses` | Submit a response. Accepts `is_completed` flag. |
 | `GET` | `/forms/:id/responses` | Get all responses for a form (used by the Results page). |
 
 Submit body:
@@ -284,38 +315,22 @@ Submit body:
 }
 ```
 
-Server-side validation on submit:
-- Form must exist and be published (400 if not).
-- Every submitted `question_id` must belong to this form (422 if not).
-- Required questions must have a non-empty answer (422 if missing).
-- Type-specific format checks: valid email regex, parseable number, value within allowed choices, `Yes`/`No` for yes_no, integer within rating scale.
+Server-side validation: required fields, type-specific format checks (email regex, parseable number, valid choice, `Yes`/`No`, integer within rating scale).
 
-### Analytics & Export (Bonus)
+### File Upload
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/upload` | Upload a file (max 10 MB). Returns `{ filename, original_name, url }`. |
+
+Files are stored in `backend/uploads/` with UUID-prefixed filenames. The returned `filename` value is stored as the answer value for `file_upload` questions.
+
+### Analytics & Export
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/forms/:id/analytics` | Completion rate, per-question answer counts, and value distribution. |
 | `GET` | `/forms/:id/export-csv` | Returns `{ csv_data, filename }` — raw CSV string + suggested filename. |
-
-Analytics response shape:
-
-```json
-{
-  "form_id": 1,
-  "total_responses": 42,
-  "completed_responses": 38,
-  "completion_rate": 90.5,
-  "questions_stats": [
-    {
-      "question_id": 1,
-      "question_title": "How satisfied are you?",
-      "answer_count": 40,
-      "skip_count": 2,
-      "value_distribution": { "5": 20, "4": 12, "3": 8 }
-    }
-  ]
-}
-```
 
 ---
 
@@ -333,22 +348,25 @@ forms
   title         TEXT     NOT NULL
   is_published  BOOLEAN  DEFAULT false
   created_at    DATETIME DEFAULT now()
+  updated_at    DATETIME
+  theme         JSON     -- { backgroundColor, questionColor, buttonColor, fontFamily }
 
 questions
   id            INTEGER  PRIMARY KEY
   form_id       INTEGER  FK -> forms.id  (CASCADE DELETE)
-  type          TEXT     NOT NULL
+  type          TEXT     NOT NULL        -- includes 'file_upload'
   title         TEXT     NOT NULL
   description   TEXT
   is_required   BOOLEAN  DEFAULT false
   order         INTEGER  NOT NULL
-  properties    JSON     -- e.g. {"choices":["A","B"]} or {"scale":5}
+  properties    JSON     -- { choices, scale, … }
+  logic_jumps   JSON     -- [{ condition, value, target_question_id }, …]
 
 form_responses
   id            INTEGER  PRIMARY KEY
   form_id       INTEGER  FK -> forms.id  (CASCADE DELETE)
   submitted_at  DATETIME DEFAULT now()
-  is_completed  BOOLEAN  DEFAULT false
+  is_completed  BOOLEAN  DEFAULT false   -- false = partial response
 
 answers
   id            INTEGER  PRIMARY KEY
@@ -363,45 +381,48 @@ answers
 
 ### Bulk-sync for questions (`PUT /forms/:id/questions`)
 
-Instead of individual create/update/delete question endpoints, the frontend sends the complete final list of questions on every save. The backend wipes existing questions and inserts the new set. This eliminates synchronisation bugs from partial updates and makes the Zustand store the single source of truth during editing.
+The frontend sends the complete final question list (including logic jumps) on every save. The backend wipes and reinserts. This eliminates sync bugs from partial updates and keeps the Zustand store the single source of truth during editing.
 
 ### Zustand for builder state
 
-All in-flight edits live in the Zustand `formStore`. Changes are only flushed to the backend when the user explicitly clicks **Save** or **Publish**. This keeps every keystroke instant and avoids unnecessary network traffic.
+All in-flight edits — including theme changes and logic jump edits — live in the Zustand `formStore`. Changes are only flushed to the backend on explicit **Save** or **Publish**. Every keystroke is instant with no network traffic.
 
-### Client-side + server-side validation (dual layer)
+### CSS variable dark mode
 
-Validation runs on both layers intentionally. The client catches errors immediately and gives inline feedback with a shake animation so the respondent never leaves the question. The backend independently re-validates every submission, so the API cannot be abused by bypassing the frontend.
+Rather than Tailwind's `dark:` prefix, a CSS variable system (`--bg`, `--fg`, `--surface`, `--border`, `--muted`, `--accent`) is swapped wholesale via a `data-theme="dark"` attribute on `<html>`. This supports both the global dark mode toggle and per-form custom themes simultaneously without class conflicts.
+
+### Logic jump evaluation
+
+`evaluateLogicJumps(question, answer, allQuestions)` is a pure client-side function in the respondent flow. It iterates the question's `logic_jumps` array top-to-bottom, evaluates the condition against the current answer, and returns the target question index (or `-1` for end-of-form). This keeps navigation logic entirely in the frontend without an extra round-trip.
+
+### Partial-response tracking
+
+The respondent flow debounce-saves answers to `POST /forms/:id/responses` with `is_completed: false` every 1.5 s. On final submission the same endpoint is called with `is_completed: true`. The Results page uses the `is_completed` flag to compute a completion rate and show a "Partial" badge per row.
 
 ### Mocked authentication
 
-A single user (`creator@typeformclone.com`) is auto-created on the first request and reused for all subsequent requests via `get_current_user_id`. This satisfies assignment scope without requiring a full auth system. All forms are scoped to this user.
-
-### JSON `properties` column on `questions`
-
-Storing question-specific config in a single JSON column keeps the schema flat while still supporting arbitrary per-type metadata:
-- Multiple choice / Dropdown: `{ "choices": ["A", "B", "C"] }`
-- Rating: `{ "scale": 5 }`
+A single user (`creator@typeformclone.com`) is auto-created on the first request and reused via `get_current_user_id`. This satisfies scope without requiring a full auth system.
 
 ---
 
 ## Bonus Features
 
-| Feature | Location |
-|---|---|
-| Analytics endpoint with value distribution | `GET /forms/:id/analytics` |
-| CSV export endpoint | `GET /forms/:id/export-csv` |
-| CSV export button in the UI | Results page header |
-| Drag-and-drop question reordering | Builder left sidebar |
-| Keyboard navigation in respondent flow | Arrow Up / Down |
-| Individual response drill-down modal | Results page responses table |
-| Connect tab (integration placeholders) | `/builder/:id/connect` |
-| Share tab with publish toggle and copy link | `/builder/:id/share` |
-| Publish/unpublish from dashboard card menu | Dashboard |
-| Toast notification system | All pages (via `useToast` hook) |
-| Unpublished form guard screen | Respondent flow |
-| Shake animation on validation error | Respondent flow |
-| Partial completion tracking (`is_completed`) | Backend `form_responses` table |
+| Feature | Status | Location |
+|---|---|---|
+| Dark mode | Implemented | Global toggle — dashboard, builder, results headers |
+| Custom themes (colors + fonts) | Implemented | Builder right panel → Theme tab |
+| Logic jumps / conditional branching | Implemented | Builder right panel → Logic tab; evaluated in respondent flow |
+| File upload question type | Implemented | Question type `file_upload`; `POST /upload` backend endpoint |
+| Partial-response tracking + completion rate | Implemented | Respondent flow auto-save; Results stats cards |
+| Export responses as CSV | Implemented | Results page header → Export CSV button |
+| Analytics endpoint with value distribution | Implemented | `GET /forms/:id/analytics` |
+| Drag-and-drop question reordering | Implemented | Builder left sidebar |
+| Keyboard navigation in respondent flow | Implemented | Arrow Up / Down |
+| Individual response drill-down modal | Implemented | Results page responses table |
+| Connect tab (integration placeholders) | Placeholder | `/builder/:id/connect` |
+| Share tab with publish toggle + copy link | Implemented | `/builder/:id/share` |
+| Toast notification system | Implemented | All pages via `useToast` hook |
+| Unpublished form guard screen | Implemented | Respondent flow |
 
 ---
 
@@ -450,16 +471,6 @@ engine = create_engine(DATABASE_URL)
 | "Form is not available" in respondent flow | The form must be published. Use the Publish button in the builder or the dashboard card menu. |
 | Drag-and-drop not working | Check the browser console. Ensure no ad-blocker is interfering with pointer events. |
 | `database is locked` (SQLite) | SQLite has concurrency limits. Restart the backend. Use PostgreSQL for production. |
-| Slack icon error (lucide-react) | The `Slack` export was removed from lucide-react. The codebase uses `MessageSquare` as a replacement. |
-
----
-
-## Known Limitations / Coming Soon
-
-- **Authentication** is mocked. A real system would use JWT or session cookies with proper registration.
-- **Theme customisation** (background color, font) UI is present but not persisted to the backend.
-- **Ending screen** (custom thank-you title/subtitle/button) UI is present but not persisted.
-- **Integrations** (Webhooks, Sheets, Slack, Zapier, Email) show clearly-labelled placeholder cards.
-- **Sharing methods** (QR code, embed, email campaign, team share) show clearly-labelled placeholder cards.
-- **Database** uses SQLite for simplicity. Swap for PostgreSQL in production via `DATABASE_URL`.
-- **File uploads** and image question types are not implemented.
+| File uploads silently fail | Ensure the `backend/uploads/` directory exists and the backend process has write permission. |
+| Logic jumps not skipping | Open the builder Logic tab and verify the condition value matches the answer exactly (case-sensitive for `equals`). |
+| Dark mode flashes on load | The theme is applied client-side from `localStorage`. A brief flash before hydration is expected; add a blocking script to `<head>` to eliminate it if needed. |
