@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFormStore } from '@/store/formStore';
+import { useToast } from '@/components/Toast';
 import {
   Loader2,
   ChevronLeft,
@@ -17,6 +18,10 @@ import {
   Hash,
   ToggleLeft,
   Star,
+  Settings2,
+  Palette,
+  MessageSquare,
+  Lock,
 } from 'lucide-react';
 import {
   DndContext,
@@ -25,21 +30,19 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  DragEndEvent
+  DragEndEvent,
 } from '@dnd-kit/core';
 import {
   SortableContext,
   sortableKeyboardCoordinates,
-  verticalListSortingStrategy
+  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 
-// Custom Components
 import { SortableSidebarItem } from '@/components/SortableSidebarItem';
 import { QuestionEditor } from '@/components/QuestionEditor';
 import { QuestionSettings } from '@/components/QuestionSettings';
 import { QuestionType } from '@/types';
 
-// Metadata used to render the "Add content" menu with proper labels + icons
 const QUESTION_TYPES: { type: QuestionType; label: string; icon: React.ReactNode }[] = [
   { type: 'short_text', label: 'Short text', icon: <Type className="w-4 h-4" /> },
   { type: 'long_text', label: 'Long text', icon: <AlignLeft className="w-4 h-4" /> },
@@ -51,12 +54,14 @@ const QUESTION_TYPES: { type: QuestionType; label: string; icon: React.ReactNode
   { type: 'rating', label: 'Rating', icon: <Star className="w-4 h-4" /> },
 ];
 
+type RightPanelTab = 'question' | 'theme' | 'ending';
+
 export default function BuilderPage() {
   const params = useParams();
   const router = useRouter();
+  const { toast } = useToast();
   const formId = Number(params.id);
 
-  // Zustand State
   const {
     form,
     isLoading,
@@ -67,20 +72,18 @@ export default function BuilderPage() {
     deleteQuestion,
     reorderQuestions,
     togglePublish,
-    saveForm
+    saveForm,
   } = useFormStore();
 
-  // Local State: Tracks which question the user is currently editing in the center canvas
   const [activeQuestionIndex, setActiveQuestionIndex] = useState<number>(0);
   const [isSaving, setIsSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<RightPanelTab>('question');
   const addMenuRef = useRef<HTMLDivElement>(null);
 
-  // Initialize sensors for drag and drop
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), // Prevent accidental drags on simple clicks
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
@@ -88,7 +91,6 @@ export default function BuilderPage() {
     if (formId) fetchForm(formId);
   }, [formId, fetchForm]);
 
-  // Close the add-content menu on outside click
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
@@ -99,20 +101,12 @@ export default function BuilderPage() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  // Handler for when a user drops an item after dragging
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
-
-    // If dropped outside a valid zone or dropped in the same place, do nothing
     if (!over || active.id === over.id) return;
-
-    // active.id and over.id are the array indices we passed as strings
     const oldIndex = parseInt(active.id as string, 10);
     const newIndex = parseInt(over.id as string, 10);
-
     reorderQuestions(oldIndex, newIndex);
-
-    // Keep the currently active question selected even if it moved
     if (activeQuestionIndex === oldIndex) {
       setActiveQuestionIndex(newIndex);
     }
@@ -120,24 +114,33 @@ export default function BuilderPage() {
 
   const handleSave = async () => {
     setIsSaving(true);
-    await saveForm();
-    setIsSaving(false);
-    setSavedFlash(true);
-    setTimeout(() => setSavedFlash(false), 1800);
+    try {
+      await saveForm();
+      toast('Changes saved');
+    } catch {
+      toast('Failed to save', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handlePublish = async () => {
     setIsPublishing(true);
-    if (!form?.is_published) {
-      togglePublish();
+    const wasPublished = form?.is_published ?? false;
+    try {
+      if (!wasPublished) togglePublish();
+      await saveForm();
+      toast(wasPublished ? 'Form updated' : 'Form published — share the link to start collecting responses.');
+    } catch {
+      toast('Failed to publish', 'error');
+    } finally {
+      setIsPublishing(false);
     }
-    await saveForm();
-    setIsPublishing(false);
   };
 
   const handleAddQuestion = (type: QuestionType) => {
-    addQuestion(type as QuestionType);
-    setActiveQuestionIndex(form ? form.questions.length : 0); // Select the newly created question
+    addQuestion(type);
+    setActiveQuestionIndex(form ? form.questions.length : 0);
     setAddMenuOpen(false);
   };
 
@@ -162,7 +165,6 @@ export default function BuilderPage() {
 
   if (!form) return null;
 
-  // Ensure active index is valid (e.g., if we deleted the last question)
   const currentQuestion = form.questions[activeQuestionIndex];
 
   return (
@@ -199,20 +201,21 @@ export default function BuilderPage() {
           >
             Results
           </button>
-          <span className="px-4 py-1.5 text-sm font-medium text-gray-300 cursor-not-allowed" title="Coming soon">
+          <button
+            onClick={() => router.push(`/builder/${form.id}/connect`)}
+            className="px-4 py-1.5 text-sm font-medium text-gray-500 hover:text-[#262627] transition-colors"
+          >
             Connect
-          </span>
-          <span className="px-4 py-1.5 text-sm font-medium text-gray-300 cursor-not-allowed" title="Coming soon">
+          </button>
+          <button
+            onClick={() => router.push(`/builder/${form.id}/share`)}
+            className="px-4 py-1.5 text-sm font-medium text-gray-500 hover:text-[#262627] transition-colors"
+          >
             Share
-          </span>
+          </button>
         </nav>
 
         <div className="flex items-center gap-2 justify-end flex-1">
-          <span
-            className={`text-xs text-green-600 font-medium transition-opacity ${savedFlash ? 'opacity-100' : 'opacity-0'}`}
-          >
-            Saved
-          </span>
           <button
             onClick={() => window.open(`/to/${form.id}`, '_blank')}
             className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
@@ -232,7 +235,13 @@ export default function BuilderPage() {
             disabled={isPublishing}
             className="flex items-center gap-2 px-4 py-1.5 text-sm font-semibold bg-[#262627] text-white rounded-md hover:bg-black transition-colors disabled:opacity-50"
           >
-            {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : form.is_published ? 'Update' : 'Publish'}
+            {isPublishing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : form.is_published ? (
+              'Update'
+            ) : (
+              'Publish'
+            )}
           </button>
         </div>
       </header>
@@ -240,7 +249,7 @@ export default function BuilderPage() {
       {/* Main Workspace Layout */}
       <div className="flex-1 flex overflow-hidden">
 
-        {/* Left Sidebar: Questions List & Drag Engine */}
+        {/* Left Sidebar */}
         <div className="w-72 border-r border-gray-200 bg-white flex flex-col overflow-hidden shrink-0">
           <div className="flex items-center justify-between px-4 h-12 border-b border-gray-100 shrink-0">
             <h2 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Content</h2>
@@ -248,9 +257,7 @@ export default function BuilderPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-3">
-            {/* DndContext tracks the drag state globally */}
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              {/* SortableContext requires an array of unique string IDs matching the items */}
               <SortableContext
                 items={form.questions.map((_, i) => i.toString())}
                 strategy={verticalListSortingStrategy}
@@ -259,12 +266,15 @@ export default function BuilderPage() {
                   {form.questions.map((q, index) => (
                     <SortableSidebarItem
                       key={index.toString()}
-                      id={index.toString()} // We use the array index as the ID for sorting logic
+                      id={index.toString()}
                       index={index}
                       title={q.title}
                       type={q.type}
                       isActive={activeQuestionIndex === index}
-                      onClick={() => setActiveQuestionIndex(index)}
+                      onClick={() => {
+                        setActiveQuestionIndex(index);
+                        setRightTab('question');
+                      }}
                       onDelete={() => {
                         deleteQuestion(index);
                         if (activeQuestionIndex >= index && activeQuestionIndex > 0) {
@@ -284,7 +294,7 @@ export default function BuilderPage() {
             )}
           </div>
 
-          {/* Add content button + popover */}
+          {/* Add content button */}
           <div className="p-3 border-t border-gray-100 shrink-0 relative" ref={addMenuRef}>
             <button
               onClick={() => setAddMenuOpen((o) => !o)}
@@ -336,23 +346,172 @@ export default function BuilderPage() {
           )}
         </div>
 
-        {/* Right Sidebar: Settings */}
+        {/* Right Sidebar: tabbed settings */}
         <div className="w-72 border-l border-gray-200 bg-white overflow-hidden shrink-0 hidden lg:flex flex-col">
-          <div className="flex items-center px-5 h-12 border-b border-gray-100 shrink-0">
-            <h2 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Question settings</h2>
+          {/* Tab bar */}
+          <div className="flex items-center border-b border-gray-100 shrink-0">
+            <TabButton
+              icon={<Settings2 className="w-4 h-4" />}
+              label="Question"
+              active={rightTab === 'question'}
+              onClick={() => setRightTab('question')}
+            />
+            <TabButton
+              icon={<Palette className="w-4 h-4" />}
+              label="Theme"
+              active={rightTab === 'theme'}
+              onClick={() => setRightTab('theme')}
+            />
+            <TabButton
+              icon={<MessageSquare className="w-4 h-4" />}
+              label="Ending"
+              active={rightTab === 'ending'}
+              onClick={() => setRightTab('ending')}
+            />
           </div>
+
           <div className="flex-1 overflow-y-auto p-5">
-            {currentQuestion ? (
-              <QuestionSettings
-                question={currentQuestion}
-                onChange={(updates) => updateQuestion(activeQuestionIndex, updates)}
-              />
-            ) : (
-              <p className="text-sm text-gray-400">Select a question to edit its settings.</p>
+            {rightTab === 'question' && (
+              <>
+                {currentQuestion ? (
+                  <QuestionSettings
+                    question={currentQuestion}
+                    onChange={(updates) => updateQuestion(activeQuestionIndex, updates)}
+                  />
+                ) : (
+                  <p className="text-sm text-gray-400">Select a question to edit its settings.</p>
+                )}
+              </>
             )}
+
+            {rightTab === 'theme' && <ThemePlaceholder />}
+            {rightTab === 'ending' && <EndingPlaceholder />}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
 
+function TabButton({
+  icon,
+  label,
+  active,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex-1 flex flex-col items-center gap-0.5 px-2 py-2.5 text-[11px] font-semibold transition-colors border-b-2 ${
+        active
+          ? 'text-[#262627] border-[#262627]'
+          : 'text-gray-400 border-transparent hover:text-gray-600'
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function ThemePlaceholder() {
+  const COLORS = [
+    { label: 'Midnight', bg: '#262627', text: '#fff' },
+    { label: 'Ocean', bg: '#1e40af', text: '#fff' },
+    { label: 'Forest', bg: '#065f46', text: '#fff' },
+    { label: 'Rose', bg: '#9f1239', text: '#fff' },
+    { label: 'Sand', bg: '#92400e', text: '#fff' },
+    { label: 'Slate', bg: '#475569', text: '#fff' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <Lock className="w-3.5 h-3.5 shrink-0" />
+        <span>Custom themes — coming soon</span>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Background color</p>
+        <div className="grid grid-cols-3 gap-2">
+          {COLORS.map((c) => (
+            <button
+              key={c.label}
+              disabled
+              title={c.label}
+              className="h-10 rounded-lg border-2 border-transparent opacity-60 cursor-not-allowed transition-all"
+              style={{ background: c.bg }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Font</p>
+        <div className="space-y-1.5">
+          {['Inter', 'Playfair Display', 'Space Grotesk', 'Roboto Mono'].map((font) => (
+            <button
+              key={font}
+              disabled
+              className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-400 cursor-not-allowed opacity-60"
+            >
+              <span style={{ fontFamily: font }}>{font}</span>
+              <Lock className="w-3 h-3" />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EndingPlaceholder() {
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <Lock className="w-3.5 h-3.5 shrink-0" />
+        <span>Custom ending screen — coming soon</span>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Thank-you title</p>
+        <input
+          disabled
+          placeholder="Thanks for completing this form"
+          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+        />
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Subtitle</p>
+        <textarea
+          disabled
+          placeholder="Now create your own — it&apos;s free, easy, and beautiful."
+          rows={3}
+          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed resize-none"
+        />
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Button label</p>
+        <input
+          disabled
+          placeholder="Create a typeform"
+          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 text-gray-400 cursor-not-allowed"
+        />
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Show social share</p>
+        <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg opacity-60">
+          <span className="text-sm text-gray-400">Social sharing buttons</span>
+          <div className="w-8 h-4 rounded-full bg-gray-300" />
+        </div>
       </div>
     </div>
   );

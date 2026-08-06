@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { FormListItem } from '@/types';
+import { useToast } from '@/components/Toast';
 import {
   Plus,
   Loader2,
@@ -17,10 +18,17 @@ import {
   Search,
   FolderClosed,
   LayoutGrid,
+  Globe,
+  Lock,
+  Link2,
+  X,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 
 export default function Dashboard() {
   const router = useRouter();
+  const { toast } = useToast();
   const [forms, setForms] = useState<FormListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
@@ -28,14 +36,15 @@ export default function Dashboard() {
   const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [shareModalId, setShareModalId] = useState<number | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Fetch the user's forms when the component mounts
   useEffect(() => {
     fetchForms();
   }, []);
 
-  // Close the actions menu when clicking outside of it
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -50,8 +59,8 @@ export default function Dashboard() {
     try {
       const data = await api.getForms();
       setForms(data);
-    } catch (error) {
-      console.error('Failed to fetch forms:', error);
+    } catch {
+      toast('Failed to load forms', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -60,13 +69,10 @@ export default function Dashboard() {
   const handleCreateForm = async () => {
     setIsCreating(true);
     try {
-      // Create a form with a default title
       const newForm = await api.createForm({ title: 'My New Form' });
-      // Redirect the user to the builder for this new form
       router.push(`/builder/${newForm.id}`);
-    } catch (error) {
-      console.error('Failed to create form:', error);
-      alert('Could not create a new form.');
+    } catch {
+      toast('Could not create a new form', 'error');
       setIsCreating(false);
     }
   };
@@ -77,16 +83,15 @@ export default function Dashboard() {
     try {
       await api.deleteForm(id);
       setForms((prev) => prev.filter((f) => f.id !== id));
-    } catch (error) {
-      console.error('Failed to delete form:', error);
-      alert('Could not delete this form.');
+      toast('Form deleted');
+    } catch {
+      toast('Could not delete this form', 'error');
     }
   };
 
   const handleDuplicate = async (form: FormListItem) => {
     setMenuOpenId(null);
     try {
-      // Fetch the full source form (with questions), create a copy, then sync its questions
       const source = await api.getForm(form.id);
       const copy = await api.createForm({ title: `${form.title} (copy)` });
       if (source.questions?.length) {
@@ -100,10 +105,10 @@ export default function Dashboard() {
         }));
         await api.syncQuestions(copy.id, payload);
       }
-      fetchForms();
-    } catch (error) {
-      console.error('Failed to duplicate form:', error);
-      alert('Could not duplicate this form.');
+      await fetchForms();
+      toast(`"${form.title}" duplicated`);
+    } catch {
+      toast('Could not duplicate this form', 'error');
     }
   };
 
@@ -120,21 +125,54 @@ export default function Dashboard() {
     setForms((prev) => prev.map((f) => (f.id === id ? { ...f, title } : f)));
     try {
       await api.updateForm(id, { title });
-    } catch (error) {
-      console.error('Failed to rename form:', error);
+      toast('Form renamed');
+    } catch {
+      toast('Could not rename form', 'error');
       fetchForms();
     }
   };
 
-  const copyShareLink = (id: number) => {
+  const handleTogglePublish = async (form: FormListItem) => {
     setMenuOpenId(null);
+    setTogglingId(form.id);
+    const newPublished = !form.is_published;
+    setForms((prev) => prev.map((f) => (f.id === form.id ? { ...f, is_published: newPublished } : f)));
+    try {
+      await api.updateForm(form.id, { is_published: newPublished });
+      toast(newPublished ? 'Form published — share the link to collect responses.' : 'Form unpublished.', newPublished ? 'success' : 'info');
+    } catch {
+      toast('Could not update publish status', 'error');
+      setForms((prev) => prev.map((f) => (f.id === form.id ? { ...f, is_published: form.is_published } : f)));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const openShareModal = (id: number) => {
+    setMenuOpenId(null);
+    setShareCopied(false);
+    setShareModalId(id);
+  };
+
+  const copyShareLink = async (id: number) => {
     const url = `${window.location.origin}/to/${id}`;
-    navigator.clipboard?.writeText(url);
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      toast('Link copied to clipboard');
+      setTimeout(() => setShareCopied(false), 2500);
+    } catch {
+      toast('Could not copy link', 'error');
+    }
   };
 
   const visibleForms = forms.filter((f) =>
     f.title.toLowerCase().includes(query.toLowerCase())
   );
+
+  const shareForm = shareModalId ? forms.find((f) => f.id === shareModalId) : null;
+  const shareUrl =
+    typeof window !== 'undefined' && shareModalId ? `${window.location.origin}/to/${shareModalId}` : '';
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -176,6 +214,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-3 px-3 py-2 rounded-md text-gray-500 text-sm font-medium hover:bg-gray-50 cursor-default">
               <FolderClosed className="w-4 h-4" />
               Shared with me
+              <span className="ml-auto text-[10px] font-semibold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">Soon</span>
             </div>
           </nav>
 
@@ -218,20 +257,6 @@ export default function Dashboard() {
           {isLoading ? (
             <div className="flex items-center justify-center py-32">
               <Loader2 className="w-7 h-7 animate-spin text-gray-300" />
-            </div>
-          ) : visibleForms.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-6">
-              {/* Create card */}
-              <button
-                onClick={handleCreateForm}
-                className="group flex flex-col items-center justify-center h-52 rounded-xl border-2 border-dashed border-gray-200 hover:border-[#262627] hover:bg-gray-50 transition-colors"
-              >
-                <div className="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-[#262627] flex items-center justify-center mb-3 transition-colors">
-                  <Plus className="w-6 h-6 text-gray-500 group-hover:text-white transition-colors" />
-                </div>
-                <span className="text-sm font-semibold text-[#262627]">Create a new typeform</span>
-                <span className="text-xs text-gray-400 mt-1">Start from scratch</span>
-              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -325,11 +350,38 @@ export default function Dashboard() {
                         {menuOpenId === form.id && (
                           <div
                             ref={menuRef}
-                            className="absolute right-0 bottom-full mb-2 w-44 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-40"
+                            className="absolute right-0 bottom-full mb-2 w-52 bg-white rounded-xl shadow-2xl border border-gray-200 py-1.5 z-40"
                           >
                             <MenuItem icon={<Pencil className="w-4 h-4" />} label="Rename" onClick={() => startRename(form)} />
                             <MenuItem icon={<Copy className="w-4 h-4" />} label="Duplicate" onClick={() => handleDuplicate(form)} />
-                            <MenuItem icon={<Share2 className="w-4 h-4" />} label="Copy share link" onClick={() => copyShareLink(form.id)} />
+                            <MenuItem
+                              icon={<Share2 className="w-4 h-4" />}
+                              label="Share link"
+                              onClick={() => openShareModal(form.id)}
+                            />
+                            <MenuItem
+                              icon={
+                                togglingId === form.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : form.is_published ? (
+                                  <Lock className="w-4 h-4" />
+                                ) : (
+                                  <Globe className="w-4 h-4" />
+                                )
+                              }
+                              label={form.is_published ? 'Unpublish' : 'Publish'}
+                              onClick={() => handleTogglePublish(form)}
+                            />
+                            <div className="my-1 border-t border-gray-100" />
+                            <MenuItem
+                              icon={<ExternalLink className="w-4 h-4" />}
+                              label="Open live form"
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                window.open(`/to/${form.id}`, '_blank');
+                              }}
+                              disabled={!form.is_published}
+                            />
                             <div className="my-1 border-t border-gray-100" />
                             <MenuItem
                               icon={<Trash2 className="w-4 h-4" />}
@@ -344,10 +396,108 @@ export default function Dashboard() {
                   </div>
                 </div>
               ))}
+
+              {visibleForms.length === 0 && !isLoading && query && (
+                <div className="col-span-full py-16 text-center">
+                  <p className="text-gray-400 text-sm">No forms match &ldquo;{query}&rdquo;</p>
+                </div>
+              )}
             </div>
           )}
         </main>
       </div>
+
+      {/* Share Modal */}
+      {shareModalId && shareForm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.45)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShareModalId(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[#262627] flex items-center justify-center">
+                  <Share2 className="w-4 h-4 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#262627]">Share typeform</h2>
+                  <p className="text-xs text-gray-400 truncate max-w-[200px]">{shareForm.title}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShareModalId(null)}
+                className="p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!shareForm.is_published && (
+              <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4">
+                <Lock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-amber-800">Form is not published</p>
+                  <p className="text-xs text-amber-600 mt-0.5">Respondents won&apos;t be able to fill this form until you publish it.</p>
+                </div>
+              </div>
+            )}
+
+            <div className="mb-4">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">
+                Public link
+              </label>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center gap-2 px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg min-w-0">
+                  <Link2 className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                  <span className="text-sm text-gray-600 truncate font-mono text-xs">{shareUrl}</span>
+                </div>
+                <button
+                  onClick={() => copyShareLink(shareModalId)}
+                  className={`flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all shrink-0 ${
+                    shareCopied ? 'bg-green-600 text-white' : 'bg-[#262627] text-white hover:bg-black'
+                  }`}
+                >
+                  {shareCopied ? <Check className="w-4 h-4" strokeWidth={3} /> : <Copy className="w-4 h-4" />}
+                  {shareCopied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+              {!shareForm.is_published ? (
+                <button
+                  onClick={async () => {
+                    await handleTogglePublish(shareForm);
+                    setShareModalId(null);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2 bg-[#262627] text-white text-sm font-semibold rounded-lg hover:bg-black transition-colors"
+                >
+                  <Globe className="w-4 h-4" />
+                  Publish &amp; share
+                </button>
+              ) : (
+                <button
+                  onClick={() => window.open(`/to/${shareModalId}`, '_blank')}
+                  className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Open form
+                </button>
+              )}
+              <button
+                onClick={() => setShareModalId(null)}
+                className="px-4 py-2 text-sm text-gray-500 hover:text-[#262627] transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -357,17 +507,24 @@ function MenuItem({
   label,
   onClick,
   danger,
+  disabled,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
   danger?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={`w-full flex items-center gap-3 px-3 py-2 text-sm transition-colors ${
-        danger ? 'text-red-600 hover:bg-red-50' : 'text-gray-700 hover:bg-gray-50'
+        disabled
+          ? 'text-gray-300 cursor-not-allowed'
+          : danger
+          ? 'text-red-600 hover:bg-red-50'
+          : 'text-gray-700 hover:bg-gray-50'
       }`}
     >
       {icon}

@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List
+import re
 
 import models
 import schemas
@@ -29,7 +30,7 @@ app = FastAPI(title="Typeform Clone API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"], 
+    allow_origins=["*"],  # Allow all origins; restrict in production via env var
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -155,27 +156,99 @@ def sync_questions(form_id: int, questions: List[schemas.QuestionCreate], db: Se
 # RESPONDENT FLOW ENDPOINTS
 # ==========================================
 
+def _validate_answer_value(question: models.Question, value: str) -> str | None:
+    """
+    Server-side per-question validation.
+    Returns an error string if invalid, or None if valid.
+    """
+    v = value.strip() if value else ""
+
+    # Required check
+    if question.is_required and not v:
+        return f"Question '{question.title}' is required."
+
+    if not v:
+        return None  # Optional, no answer provided — allowed
+
+    # Type-specific format checks
+    if question.type == "email":
+        email_re = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+        if not email_re.match(v):
+            return f"'{v}' is not a valid email address."
+
+    if question.type == "number":
+        try:
+            float(v)
+        except ValueError:
+            return f"'{v}' is not a valid number."
+
+    if question.type in ("multiple_choice", "dropdown"):
+        choices = (question.properties or {}).get("choices", [])
+        if choices and v not in choices:
+            return f"'{v}' is not a valid choice for question '{question.title}'."
+
+    if question.type == "yes_no":
+        if v not in ("Yes", "No"):
+            return f"Answer for '{question.title}' must be 'Yes' or 'No'."
+
+    if question.type == "rating":
+        try:
+            n = int(v)
+            scale = (question.properties or {}).get("scale", 5)
+            if not (1 <= n <= scale):
+                return f"Rating for '{question.title}' must be between 1 and {scale}."
+        except ValueError:
+            return f"'{v}' is not a valid rating."
+
+    return None
+
+
 @app.post("/forms/{form_id}/responses", response_model=schemas.FormSubmissionResponse)
 def submit_response(form_id: int, submission: schemas.FormSubmissionCreate, db: Session = Depends(get_db)):
     """
     Save a user's answers to the form.
-    
-    This endpoint validates the form is published before accepting responses.
-    It wraps all answers in a FormResponse to track submission metadata like 
-    completion status and timestamp.
+
+    Validates:
+    1. The form exists and is published.
+    2. All submitted question IDs belong to this form.
+    3. Required questions have non-empty answers.
+    4. Type-specific format checks (email, number, valid choice, etc.).
     """
     form = db.query(models.Form).filter(models.Form.id == form_id).first()
     if not form or not form.is_published:
         raise HTTPException(status_code=400, detail="Form is not available")
 
-    # Create the response wrapper to track this submission
+    # Build a lookup of this form's questions keyed by ID
+    questions = db.query(models.Question).filter(models.Question.form_id == form_id).all()
+    question_map = {q.id: q for q in questions}
+    answered_ids = {ans.question_id for ans in submission.answers}
+
+    # Validate every submitted answer
+    for ans in submission.answers:
+        if ans.question_id not in question_map:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Question ID {ans.question_id} does not belong to this form."
+            )
+        question = question_map[ans.question_id]
+        err = _validate_answer_value(question, ans.value)
+        if err:
+            raise HTTPException(status_code=422, detail=err)
+
+    # Also enforce required questions that were completely omitted
+    for q in questions:
+        if q.is_required and q.id not in answered_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Question '{q.title}' is required but was not answered."
+            )
+
+    # Persist the response
     db_response = models.FormResponse(form_id=form_id, is_completed=submission.is_completed)
     db.add(db_response)
     db.commit()
     db.refresh(db_response)
-    
-    # Insert all answers tied to this response.
-    # Each answer links the respondent's value to a specific question.
+
     db_answers = []
     for ans in submission.answers:
         db_answer = models.Answer(
@@ -184,10 +257,10 @@ def submit_response(form_id: int, submission: schemas.FormSubmissionCreate, db: 
             value=ans.value
         )
         db_answers.append(db_answer)
-        
+
     db.add_all(db_answers)
     db.commit()
-    
+
     db.refresh(db_response)
     return db_response
 

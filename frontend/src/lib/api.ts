@@ -1,6 +1,7 @@
 // frontend/src/lib/api.ts
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /**
  * A generic fetch wrapper to handle JSON parsing and error throwing consistently.
