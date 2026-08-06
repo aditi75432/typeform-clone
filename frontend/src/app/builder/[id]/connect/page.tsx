@@ -12,7 +12,7 @@ import {
   Webhook,
   Mail,
   Sheet,
-  Slack,
+  MessageSquare,
   PlugZap,
   Lock,
 } from 'lucide-react';
@@ -37,7 +37,7 @@ const INTEGRATIONS = [
     badge: 'Coming soon',
   },
   {
-    icon: <Slack className="w-5 h-5" />,
+    icon: <MessageSquare className="w-5 h-5" />,
     name: 'Slack',
     desc: 'Post new responses to a Slack channel.',
     badge: 'Coming soon',

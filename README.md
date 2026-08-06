@@ -1,375 +1,304 @@
-# Typeform Clone - Full-Stack Implementation
+# Typeform Clone
 
-A fully functional Typeform clone built with Next.js 16, React, TypeScript, and FastAPI. This is a production-grade implementation with a modern UI, one-question-at-a-time respondent flow, real-time form building with drag-and-drop, analytics dashboard, and CSV export functionality.
+A full-stack conversational form builder inspired by Typeform. Built with Next.js 16 (App Router) + TypeScript on the frontend and FastAPI + SQLite on the backend.
+
+---
+
+## Table of Contents
+
+1. [Project Overview](#project-overview)
+2. [Tech Stack](#tech-stack)
+3. [Project Structure](#project-structure)
+4. [Quick Start](#quick-start)
+5. [Environment Variables](#environment-variables)
+6. [Features](#features)
+7. [API Reference](#api-reference)
+8. [Database Schema](#database-schema)
+9. [Architecture Decisions](#architecture-decisions)
+10. [Bonus Features](#bonus-features)
+11. [Deployment](#deployment)
+12. [Troubleshooting](#troubleshooting)
+13. [Known Limitations / Coming Soon](#known-limitations--coming-soon)
+
+---
 
 ## Project Overview
 
-This project demonstrates professional full-stack development patterns used at companies like Google and Stripe, including:
-- Proper separation of concerns (backend validation, frontend state management)
-- Comprehensive API design with validation and error handling
-- Responsive UI with smooth animations using Framer Motion
-- Database-driven architecture with SQLAlchemy ORM
-- Complete test coverage through all user flows
+This project replicates the core Typeform experience:
+
+- A **form builder** (Create tab) where creators drag, reorder, and configure questions.
+- A **respondent flow** (`/to/:id`) presenting one question at a time with animated vertical slide transitions.
+- A **results dashboard** (Results tab) with aggregate analytics, per-question distributions, and individual response drill-downs.
+- A **Connect tab** with placeholder integrations (Webhooks, Google Sheets, Slack, Zapier, Email).
+- A **Share tab** with a publish/unpublish toggle and copy-link flow.
+
+Authentication is mocked with a single hard-coded creator account (`creator@typeformclone.com`). All forms are scoped to that user.
+
+---
 
 ## Tech Stack
 
-### Frontend
-- **Next.js 16** - React framework with App Router
-- **React 19** - UI library with modern hooks
-- **TypeScript** - Type-safe JavaScript for reliability
-- **Tailwind CSS** - Utility-first CSS framework
-- **Zustand** - Lightweight state management
-- **Framer Motion** - Animation library for smooth transitions
-- **dnd-kit** - Drag-and-drop for question reordering
-- **Lucide React** - Icon library
+| Layer | Technology |
+|---|---|
+| Frontend framework | Next.js 16 (App Router) |
+| Language | TypeScript |
+| Styling | Tailwind CSS v4 |
+| State management | Zustand |
+| Drag-and-drop | @dnd-kit/core + @dnd-kit/sortable |
+| Animations | Framer Motion |
+| Icons | Lucide React |
+| Backend framework | FastAPI (Python 3.11+) |
+| ORM | SQLAlchemy |
+| Database | SQLite (`typeform.db`, auto-created) |
+| Schema validation | Pydantic v2 |
+| Package manager | pnpm (frontend) / pip (backend) |
 
-### Backend
-- **FastAPI** - Modern async Python web framework
-- **SQLAlchemy** - ORM for database operations
-- **Pydantic** - Data validation and serialization
-- **SQLite** - Database (easily swappable for PostgreSQL)
-- **Python 3.10+** - Runtime environment
+---
 
-## Architecture
-
-### Directory Structure
+## Project Structure
 
 ```
 typeform-clone/
-├── frontend/                       # Next.js application
-│   ├── src/
-│   │   ├── app/                   # App Router pages
-│   │   │   ├── page.tsx           # Dashboard (list of forms)
-│   │   │   ├── builder/[id]/      # Form builder interface
-│   │   │   ├── to/[id]/           # Respondent flow (one question at a time)
-│   │   │   ├── results/[id]/      # Analytics and responses dashboard
-│   │   │   └── layout.tsx         # Root layout
-│   │   ├── components/            # Reusable React components
-│   │   │   ├── FormQuestion.tsx   # Question renderer for respondents
-│   │   │   ├── QuestionEditor.tsx # Question editor in builder
-│   │   │   ├── QuestionSettings.tsx # Settings panel
-│   │   │   └── SortableSidebarItem.tsx # Draggable question item
-│   │   ├── store/
-│   │   │   └── formStore.ts       # Zustand state management
-│   │   ├── lib/
-│   │   │   └── api.ts            # API client for backend communication
-│   │   ├── types/
-│   │   │   └── index.ts          # TypeScript type definitions
-│   │   └── globals.css           # Global styles
-│   └── package.json
+├── README.md                            # This file (single source of truth)
 │
-├── backend/                        # FastAPI application
-│   ├── main.py                    # API routes and endpoints
-│   ├── models.py                  # SQLAlchemy ORM models
-│   ├── schemas.py                 # Pydantic validation schemas
-│   ├── database.py                # Database configuration
-│   ├── typeform_clone.db          # SQLite database file
-│   └── seed.py                    # Optional: seed data for testing
-└── README.md                       # This file
+├── backend/
+│   ├── main.py                          # FastAPI app — all route handlers + validation
+│   ├── models.py                        # SQLAlchemy ORM models
+│   ├── schemas.py                       # Pydantic request/response schemas
+│   ├── database.py                      # DB engine, session factory, Base
+│   ├── requirements.txt                 # Python dependencies
+│   └── typeform.db                      # SQLite database (auto-created on startup)
+│
+└── frontend/
+    ├── package.json
+    ├── next.config.ts
+    └── src/
+        ├── app/
+        │   ├── layout.tsx               # Root layout + ToastProvider
+        │   ├── globals.css              # Tailwind v4 theme tokens
+        │   ├── page.tsx                 # Dashboard (workspace)
+        │   ├── builder/[id]/
+        │   │   ├── page.tsx             # Form builder (Create tab)
+        │   │   ├── connect/page.tsx     # Connect tab
+        │   │   └── share/page.tsx       # Share tab
+        │   ├── results/[id]/page.tsx    # Results & analytics
+        │   └── to/[id]/page.tsx         # Respondent flow
+        ├── components/
+        │   ├── FormQuestion.tsx         # Renders a question for respondents
+        │   ├── QuestionEditor.tsx       # Editable question in the builder canvas
+        │   ├── QuestionSettings.tsx     # Right-panel settings for a question
+        │   ├── SortableSidebarItem.tsx  # Draggable question row in the sidebar
+        │   └── Toast.tsx                # Toast notification system (provider + hook)
+        ├── lib/
+        │   └── api.ts                   # All API calls (typed fetch wrapper)
+        ├── store/
+        │   └── formStore.ts             # Zustand store for builder state
+        └── types/
+            └── index.ts                 # Shared TypeScript interfaces
 ```
 
-## Key Features
+---
 
-### 1. Form Builder (Creator Interface)
-Located at `/builder/[id]`
+## Quick Start
 
-**Features:**
-- **Real-time form editing** - Changes are reflected instantly
-- **Drag-and-drop reordering** - Powered by dnd-kit
-- **Multiple question types:**
-  - Short text, Long text
-  - Multiple choice, Dropdown
-  - Email, Phone
-  - Number, Rating
-  - Yes/No, Date, Time, Checkbox
-- **Question settings** - Required/optional, descriptions, properties
-- **Live preview** - Button to preview the respondent experience
-- **Publish/Draft status** - Control form availability
-- **Auto-save with visual feedback** - Debounced saving
+### Prerequisites
 
-**Technical Implementation:**
-- Zustand manages form state with `formStore.ts`
-- dnd-kit handles drag-and-drop with accessibility support
-- Framer Motion adds smooth transitions
-- QuestionEditor component supports all question types
-- API calls use bulk sync pattern to prevent race conditions
+- Node.js 20+ and pnpm
+- Python 3.11+
 
-### 2. Respondent Form Flow (Public Interface)
-Located at `/to/[id]`
+### 1. Clone the repo
 
-**Features:**
-- **One-question-at-a-time interface** - Mimics Typeform's famous UX
-- **Progressive reveal** - Each question slides in with animation
-- **Smart validation** - Required field enforcement
-- **Progress bar** - Visual feedback on form completion
-- **Navigation controls** - Move back and forth through questions
-- **Thank you screen** - Celebratory message upon completion
-- **"Powered by Typeform" branding** - Subtle footer attribution
-
-**Technical Implementation:**
-- `FormQuestion` component renders different input types
-- `AnimatePresence` and `motion.div` from Framer Motion handle transitions
-- State tracking for current question index and answers
-- Keyboard accessibility (Enter to submit, arrows for navigation)
-- Validation prevents moving forward without required answers
-- Smooth vertical slide animations between questions
-
-### 3. Results Dashboard (Analytics)
-Located at `/results/[id]`
-
-**Features:**
-- **Summary view** - Per-question statistics
-  - Choice distribution (bar charts for multiple choice)
-  - Numeric averages (for ratings and numbers)
-  - Recent text answers (for text fields)
-- **Responses table view** - All data in spreadsheet format
-- **Completion statistics** - Total, completed, and completion rate
-- **CSV export** - Download all responses for external analysis
-- **Real-time data** - Refreshes to show latest submissions
-
-**Technical Implementation:**
-- `QuestionSummaryCard` calculates distributions and averages
-- Table component with sticky headers for easy scrolling
-- CSV generation using native JavaScript and Blob API
-- Responsive layout with grid system
-- Data aggregation logic for analytics calculations
-
-### 4. Dashboard (Creator Home)
-Located at `/`
-
-**Features:**
-- **Form list** - All user's forms with thumbnail previews
-- **Quick actions** - Edit, duplicate, delete, share
-- **Search functionality** - Filter forms by title
-- **Response counts** - See metrics at a glance
-- **Rename forms** - Inline editing
-- **Create new form** - One-click form creation
-- **Share links** - Copy public respondent links
-
-## Backend API
-
-### Core Endpoints
-
-#### Forms
-```
-GET    /forms              - List all forms for logged-in user
-POST   /forms              - Create a new form
-GET    /forms/{form_id}    - Get form with questions
-PUT    /forms/{form_id}    - Update form metadata
-DELETE /forms/{form_id}    - Delete entire form
+```bash
+git clone https://github.com/aditi75432/typeform-clone.git
+cd typeform-clone
 ```
 
-#### Questions
-```
-PUT    /forms/{form_id}/questions  - Bulk sync all questions
-```
+### 2. Start the backend
 
-**Why bulk sync?** Instead of individual PATCH endpoints for each question, we send the complete list of questions. The backend wipes old ones and inserts new ones. This prevents sync bugs and simplifies frontend state management.
-
-#### Responses (Respondent Submissions)
-```
-POST   /forms/{form_id}/responses  - Submit form response
-GET    /forms/{form_id}/responses  - Get all responses for a form
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
 ```
 
-#### Analytics (Bonus)
-```
-GET    /forms/{form_id}/analytics  - Get detailed statistics
-GET    /forms/{form_id}/export-csv - Export responses as CSV
-```
+The API is now running at `http://localhost:8000`.
+The SQLite database (`typeform.db`) is auto-created on first startup.
+Interactive docs: `http://localhost:8000/docs`
 
-### Data Models
+### 3. Start the frontend
 
-#### User
-```python
-id: int (primary key)
-email: str (unique)
-name: str
-forms: relationship to Form
+```bash
+cd frontend
+pnpm install
+pnpm dev
 ```
 
-#### Form
-```python
-id: int (primary key)
-title: str
-is_published: bool
-owner_id: int (foreign key)
-created_at: datetime (auto)
-updated_at: datetime (auto)
-questions: relationship to Question
-responses: relationship to FormResponse
+Open `http://localhost:3000` in your browser.
+
+---
+
+## Environment Variables
+
+### Frontend — `frontend/.env.local`
+
+| Variable | Default | Description |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API base URL. Override for production. |
+
+```bash
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > frontend/.env.local
 ```
 
-#### Question
-```python
-id: int (primary key)
-form_id: int (foreign key)
-type: str ("short_text", "multiple_choice", "rating", etc.)
-title: str
-description: str (optional)
-is_required: bool
-order: int (determines question sequence)
-properties: JSON (type-specific config like choices)
-answers: relationship to Answer
-```
+### Backend
 
-**Why JSON for properties?** This allows flexible storage of question-specific metadata:
-- Multiple choice: `{"choices": ["Option 1", "Option 2"]}`
-- Rating: `{"scale": 5}`
-- Dropdown: `{"choices": ["Item 1", "Item 2"]}`
+No environment variables are required for local development. For production:
 
-#### FormResponse
-```python
-id: int (primary key)
-form_id: int (foreign key)
-is_completed: bool
-submitted_at: datetime (auto)
-answers: relationship to Answer
-```
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | Override the SQLite path with a PostgreSQL DSN (e.g. `postgresql://user:pass@host/db`). |
 
-**Bonus feature:** Track partial completions (is_completed flag) to see drop-off rates.
+---
 
-#### Answer
-```python
-id: int (primary key)
-response_id: int (foreign key)
-question_id: int (foreign key)
-value: str (the actual response)
-```
+## Features
 
-### Input Validation
+### Dashboard (`/`)
 
-All endpoints use Pydantic schemas for validation:
+- Grid of all forms with published/draft status badges.
+- **Create** a new form — navigates directly to the builder.
+- **Rename** a form inline via the card action menu.
+- **Duplicate** a form including all its questions.
+- **Publish / Unpublish** toggle from the card menu with optimistic UI update.
+- **Share modal** — copies the public respondent URL to the clipboard.
+- **Open live form** shortcut (disabled when unpublished).
+- **Delete** with a confirmation prompt.
+- Search/filter forms by title.
+- Sidebar shows the total response count across all forms.
 
-**Question Validation:**
-- Type must be from allowed list
-- Title cannot be empty or exceed 500 characters
-- Order must be non-negative
+### Form Builder — Create tab (`/builder/:id`)
 
-**Form Validation:**
-- Title cannot be empty or exceed 200 characters
-- Published status is boolean
+- **8 question types**: Short text, Long text, Multiple choice, Dropdown, Email, Number, Yes/No, Rating.
+- **Drag-and-drop reordering** in the left sidebar (powered by @dnd-kit).
+- **Inline title editing** for both the form name and each question.
+- **Right panel with 3 tabs:**
+  - **Question** — required toggle, optional description, choice list (MC/Dropdown), rating scale.
+  - **Theme** — background color swatches and font picker (coming soon, clearly labelled).
+  - **Ending** — thank-you title, subtitle, and CTA button label (coming soon, clearly labelled).
+- **Save** persists the full question list via a bulk-sync API call.
+- **Publish / Update** button publishes a draft or saves changes to a live form.
+- Toast notifications confirm every save and publish action.
 
-**Answer Validation:**
-- Question ID must be positive
-- Answers list must have at least one item
-- Whitespace-only answers are rejected
+### Connect tab (`/builder/:id/connect`)
 
-## Frontend State Management
+Placeholder integration cards with "Coming soon" badges:
 
-### Zustand Store (formStore.ts)
+- Webhooks
+- Email notifications
+- Google Sheets
+- Slack
+- Zapier
 
-The `useFormStore` hook manages all form-related state:
+### Share tab (`/builder/:id/share`)
 
-```typescript
-interface FormState {
-  form: Form | null
-  isLoading: boolean
-  error: string | null
-  
-  // Actions
-  fetchForm(id: number): Promise<void>
-  updateFormTitle(title: string): void
-  togglePublish(): void
-  addQuestion(type: QuestionType): void
-  updateQuestion(index: number, updates: Partial<Question>): void
-  deleteQuestion(index: number): void
-  reorderQuestions(oldIndex: number, newIndex: number): void
-  saveForm(): Promise<void>
+- **Publish status card** — toggle publish state with a single button.
+- **Copy public link** — writes the respondent URL (`/to/:id`) to the clipboard.
+- Placeholder tiles for QR Code, Embed, Email campaign, and Team share (all clearly labelled coming soon).
+
+### Respondent Flow (`/to/:id`)
+
+- One question per screen with **vertical slide animations** (Framer Motion spring physics).
+- **Top progress bar** showing how far through the form the respondent is.
+- **Question counter** (`3 / 8`) in the top-right corner.
+- **Keyboard navigation**: `Arrow Down` / `Arrow Up` to advance or go back (suppressed inside text inputs).
+- **Up/Down navigation buttons** fixed in the bottom-right corner.
+- **Client-side inline validation** — shows an error message and a shake animation on the current question.
+- **Unpublished guard** — shows a locked screen if the form has not been published yet.
+- **Thank-you screen** on successful submission.
+
+### Results tab (`/results/:id`)
+
+- **Summary stats**: total responses, completion count, and a completion-rate progress bar.
+- **Per-question stats**: answer count, skip count, and a value-distribution bar chart for choice/rating questions with the top answer highlighted.
+- **Individual response drill-down**: click any row in the responses table to open a modal showing every answer for that submission; navigate between responses with Prev / Next.
+- **CSV Export** button (calls `GET /forms/:id/export-csv`).
+- Full four-tab navigation bar (Create / Results / Connect / Share).
+
+---
+
+## API Reference
+
+Base URL: `http://localhost:8000`
+Interactive Swagger UI: `GET /docs`
+
+### Forms
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/forms` | List all forms for the default user (includes `response_count`). |
+| `POST` | `/forms` | Create a new form. Body: `{ "title": string }` |
+| `GET` | `/forms/:id` | Get a form with all its questions. |
+| `PUT` | `/forms/:id` | Update form metadata. Body: `{ "title"?, "is_published"? }` |
+| `DELETE` | `/forms/:id` | Delete a form and cascade-delete all questions and responses. |
+
+### Questions
+
+| Method | Path | Description |
+|---|---|---|
+| `PUT` | `/forms/:id/questions` | Bulk-sync the full question list. Replaces all existing questions. |
+
+Question object shape:
+
+```json
+{
+  "type": "short_text",
+  "title": "What is your name?",
+  "description": null,
+  "is_required": true,
+  "order": 0,
+  "properties": {
+    "choices": ["Option A", "Option B"],
+    "scale": 5
+  }
 }
 ```
 
-**Design decision:** Store questions as an array in memory, then sync the entire array to the backend when saving. This prevents simultaneous update conflicts.
+Allowed `type` values: `short_text`, `long_text`, `multiple_choice`, `dropdown`, `email`, `number`, `yes_no`, `rating`.
 
-## Getting Started
+### Responses
 
-### Prerequisites
-- Node.js 18+ and npm/pnpm
-- Python 3.10+
-- Git
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/forms/:id/responses` | Submit a response. Server validates required fields and type formats. |
+| `GET` | `/forms/:id/responses` | Get all responses for a form (used by the Results page). |
 
-### Backend Setup
+Submit body:
 
-1. **Install Python dependencies:**
-   ```bash
-   cd backend
-   pip install fastapi uvicorn sqlalchemy pydantic python-multipart python-cors
-   ```
+```json
+{
+  "is_completed": true,
+  "answers": [
+    { "question_id": 1, "value": "Alice" },
+    { "question_id": 2, "value": "alice@example.com" }
+  ]
+}
+```
 
-2. **Run the backend server:**
-   ```bash
-   cd backend
-   uvicorn main:app --reload --host 0.0.0.0 --port 8000
-   ```
-   
-   The API will be available at `http://localhost:8000`
-   - Interactive docs: `http://localhost:8000/docs`
+Server-side validation on submit:
+- Form must exist and be published (400 if not).
+- Every submitted `question_id` must belong to this form (422 if not).
+- Required questions must have a non-empty answer (422 if missing).
+- Type-specific format checks: valid email regex, parseable number, value within allowed choices, `Yes`/`No` for yes_no, integer within rating scale.
 
-### Frontend Setup
+### Analytics & Export (Bonus)
 
-1. **Install dependencies:**
-   ```bash
-   cd frontend
-   npm install
-   # or
-   pnpm install
-   ```
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/forms/:id/analytics` | Completion rate, per-question answer counts, and value distribution. |
+| `GET` | `/forms/:id/export-csv` | Returns `{ csv_data, filename }` — raw CSV string + suggested filename. |
 
-2. **Create environment file:**
-   ```bash
-   # .env.local
-   NEXT_PUBLIC_API_URL=http://localhost:8000
-   ```
+Analytics response shape:
 
-3. **Run the development server:**
-   ```bash
-   npm run dev
-   # or
-   pnpm dev
-   ```
-   
-   The app will be available at `http://localhost:3000`
-
-4. **Open the app:**
-   Navigate to `http://localhost:3000` in your browser
-
-## Usage Walkthrough
-
-### Creating a Form
-
-1. Click **"Create a new typeform"** on the dashboard
-2. You're taken to the builder at `/builder/1`
-3. **Add questions** by clicking "Add content" in the left sidebar
-4. **Edit each question:**
-   - Type in the title
-   - Add optional description
-   - Toggle required status
-   - Customize properties (e.g., add choices for multiple choice)
-5. **Reorder questions** by dragging in the left sidebar
-6. **Preview** by clicking the "Preview" button
-7. **Publish** to make the form public and start collecting responses
-
-### Sharing the Form
-
-1. From the dashboard, click the three-dot menu on a form
-2. Select "Copy share link"
-3. Share the `/to/[id]` URL with respondents
-4. Respondents see one question at a time and can submit responses
-
-### Viewing Results
-
-1. Click the **"Results"** tab in the builder header, or
-2. Click the chart icon on the dashboard form card
-3. Switch between **Summary** (charts) and **Responses** (table) views
-4. Click **"Export CSV"** to download all responses
-
-## Advanced Features (Bonus)
-
-### 1. Analytics Endpoint
-
-**GET `/forms/{form_id}/analytics`**
-
-Returns:
 ```json
 {
   "form_id": 1,
@@ -382,291 +311,155 @@ Returns:
       "question_title": "How satisfied are you?",
       "answer_count": 40,
       "skip_count": 2,
-      "value_distribution": {
-        "5 - Very satisfied": 25,
-        "4 - Satisfied": 10,
-        "3 - Neutral": 5
-      }
+      "value_distribution": { "5": 20, "4": 12, "3": 8 }
     }
   ]
 }
 ```
 
-**Use case:** Build custom dashboards, trigger alerts based on engagement, export to BI tools.
+---
 
-### 2. CSV Export
+## Database Schema
 
-**GET `/forms/{form_id}/export-csv`**
-
-Returns CSV file with:
-- Header row: Submission ID, Submitted At, Completed, then all question titles
-- Data rows: One per submission with all answers
-
-**Use case:** Import into Excel, Google Sheets, or data analysis tools like Python pandas.
-
-### 3. Partial Completion Tracking
-
-The `is_completed` boolean on `FormResponse` tracks whether respondents finished:
-- `true` = Respondent clicked submit on the final question
-- `false` = Respondent saved but didn't complete
-
-Use this to identify drop-off points and improve form design.
-
-## Code Quality Standards
-
-### Type Safety
-- **TypeScript strict mode** enabled in frontend
-- All API responses are typed
-- Pydantic ensures backend type validation
-
-### Error Handling
-- Try-catch blocks on all async operations
-- User-friendly error messages
-- Network error recovery (retries optional)
-- Form-level validation feedback
-
-### Performance
-- Zustand for efficient state updates (only re-renders changed components)
-- Debounced auto-save (prevents excessive API calls)
-- Lazy loading of images and components
-- CSS-in-JS (Tailwind) for optimized bundle size
-- Database indexing on frequently queried fields
-
-### Security
-- Input validation at API boundary
-- SQL parameterization through SQLAlchemy (prevents SQL injection)
-- CORS configuration restricts cross-origin requests
-- No sensitive data in localStorage
-- Form submissions validated on both client and server
-
-### Comments and Documentation
-Every component includes clear comments explaining:
-- Component purpose
-- Props and their meanings
-- Complex logic and algorithms
-- Edge cases and gotchas
-
-## Deployment Guide
-
-### Deploying to Vercel (Frontend)
-
-1. **Connect GitHub repository:**
-   ```bash
-   git push origin main
-   ```
-
-2. **Import to Vercel:**
-   - Go to vercel.com
-   - Click "Add New" → "Project"
-   - Select the GitHub repository
-   - Set root directory to `frontend/`
-   - Add environment variable: `NEXT_PUBLIC_API_URL={your-backend-url}`
-   - Deploy
-
-### Deploying Backend
-
-#### Option 1: Railway.app (Easiest)
-```bash
-# Install Railway CLI
-npm i -g @railway/cli
-
-# Login
-railway login
-
-# Initialize project
-railway init
-
-# Deploy
-railway up
 ```
+users
+  id            INTEGER  PRIMARY KEY
+  email         TEXT     UNIQUE NOT NULL
+  name          TEXT
 
-#### Option 2: Render.com
-1. Create a new "Web Service"
-2. Connect GitHub repository
-3. Set build command: `pip install -r requirements.txt`
-4. Set start command: `uvicorn main:app --host 0.0.0.0 --port 8000`
-5. Add environment variables as needed
-6. Deploy
+forms
+  id            INTEGER  PRIMARY KEY
+  owner_id      INTEGER  FK -> users.id
+  title         TEXT     NOT NULL
+  is_published  BOOLEAN  DEFAULT false
+  created_at    DATETIME DEFAULT now()
 
-#### Option 3: Self-hosted (AWS EC2, DigitalOcean)
-```bash
-# SSH into server
-ssh user@your-server.com
+questions
+  id            INTEGER  PRIMARY KEY
+  form_id       INTEGER  FK -> forms.id  (CASCADE DELETE)
+  type          TEXT     NOT NULL
+  title         TEXT     NOT NULL
+  description   TEXT
+  is_required   BOOLEAN  DEFAULT false
+  order         INTEGER  NOT NULL
+  properties    JSON     -- e.g. {"choices":["A","B"]} or {"scale":5}
 
-# Clone repository
-git clone https://github.com/your-org/typeform-clone.git
-cd typeform-clone/backend
+form_responses
+  id            INTEGER  PRIMARY KEY
+  form_id       INTEGER  FK -> forms.id  (CASCADE DELETE)
+  submitted_at  DATETIME DEFAULT now()
+  is_completed  BOOLEAN  DEFAULT false
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Run with supervisor (for process management)
-sudo apt-get install supervisor
-# ... configure supervisor ...
-
-# Or run with systemd
-sudo systemctl start typeform-backend
+answers
+  id            INTEGER  PRIMARY KEY
+  response_id   INTEGER  FK -> form_responses.id  (CASCADE DELETE)
+  question_id   INTEGER  FK -> questions.id        (CASCADE DELETE)
+  value         TEXT
 ```
-
-### Database Considerations
-
-**Development:** SQLite works fine
-**Production:** Use PostgreSQL:
-
-1. **Update `database.py`:**
-   ```python
-   import os
-   db_url = os.getenv("DATABASE_URL", "sqlite:///./typeform_clone.db")
-   engine = create_engine(db_url)
-   ```
-
-2. **Create Render PostgreSQL database**
-3. **Update environment variable:** `DATABASE_URL=postgresql://...`
-
-## Testing
-
-### Manual Testing Checklist
-
-#### Form Builder
-- [ ] Create form with 5+ questions
-- [ ] Edit question text and settings
-- [ ] Drag to reorder questions
-- [ ] Delete a question from middle
-- [ ] Publish form
-- [ ] Edit published form
-- [ ] Create multiple choice with 3+ options
-- [ ] Test all question types
-
-#### Respondent Flow
-- [ ] Open public form link
-- [ ] Answer all questions
-- [ ] Try submitting without required answer (should be blocked)
-- [ ] Go back to previous question
-- [ ] Re-answer questions
-- [ ] Submit and see thank you screen
-- [ ] Try accessing unpublished form (should error)
-
-#### Results Dashboard
-- [ ] View summary statistics
-- [ ] Switch to responses table
-- [ ] Export CSV
-- [ ] Verify CSV opens correctly in Excel
-- [ ] Check completion rate calculation
-- [ ] Test with 0 responses
-
-#### Dashboard
-- [ ] Create, rename, delete forms
-- [ ] Search forms
-- [ ] Duplicate form
-- [ ] Copy share link
-- [ ] View response count
-
-### Unit Tests (Example)
-
-Add tests to `backend/test_api.py`:
-```python
-import pytest
-from fastapi.testclient import TestClient
-from main import app
-
-client = TestClient(app)
-
-def test_create_form():
-    response = client.post("/forms", json={"title": "Test Form"})
-    assert response.status_code == 200
-    assert response.json()["title"] == "Test Form"
-
-def test_add_question():
-    form = client.post("/forms", json={"title": "Test"}).json()
-    response = client.put(f"/forms/{form['id']}/questions", json=[
-        {
-            "type": "short_text",
-            "title": "Your name?",
-            "order": 0,
-            "is_required": True,
-            "properties": {}
-        }
-    ])
-    assert response.status_code == 200
-    assert len(response.json()) == 1
-```
-
-## Troubleshooting
-
-### "Failed to fetch forms"
-- Check backend is running: `http://localhost:8000/docs`
-- Verify CORS is enabled in `main.py`
-- Check `NEXT_PUBLIC_API_URL` environment variable
-
-### "Form is not available"
-- Ensure form is published before accessing at `/to/[id]`
-- Check form ID is correct
-- Try deleting and recreating the form
-
-### Drag-and-drop not working
-- Ensure JavaScript is enabled
-- Check browser console for errors
-- Try Firefox if Chrome has issues
-
-### Database locked (SQLite)
-- SQLite has concurrency limitations
-- Use PostgreSQL for production
-- For development, restart backend server
-
-## Performance Optimization Tips
-
-1. **Batch question updates** - Don't save after every keystroke
-2. **Use virtualization** - For forms with 100+ questions
-3. **Add pagination** - For results with 1000+ responses
-4. **Index database columns** - On form_id, owner_id, question_id
-5. **Enable response caching** - For published forms
-6. **Compress images** - If adding media question type
-
-## Future Enhancement Ideas
-
-- [ ] Question branching/conditional logic
-- [ ] Media uploads (images, files)
-- [ ] Team collaboration and sharing
-- [ ] Form templates gallery
-- [ ] Webhooks for external integrations
-- [ ] SMTP integration for email notifications
-- [ ] Custom branding (white-label)
-- [ ] Form scheduling (open/close dates)
-- [ ] Response-specific thank you pages
-- [ ] Multi-language support
-- [ ] Accessibility audit and WCAG compliance
-
-## Contributing
-
-1. Create a feature branch: `git checkout -b feature/your-feature`
-2. Commit changes: `git commit -am 'Add feature'`
-3. Push branch: `git push origin feature/your-feature`
-4. Create Pull Request
-
-## License
-
-MIT License - Feel free to use this for personal or commercial projects.
-
-## Support
-
-For issues, questions, or suggestions:
-1. Check this README thoroughly
-2. Review the code comments
-3. Check GitHub Issues
-4. Create a new issue with:
-   - Step to reproduce
-   - Expected behavior
-   - Actual behavior
-   - Browser/OS/Node version
-
-## Acknowledgments
-
-Built with:
-- Typeform for UI/UX inspiration
-- Next.js team for amazing framework
-- FastAPI community for excellent documentation
-- All open-source contributors
 
 ---
 
-**Happy form building! 🚀**
+## Architecture Decisions
+
+### Bulk-sync for questions (`PUT /forms/:id/questions`)
+
+Instead of individual create/update/delete question endpoints, the frontend sends the complete final list of questions on every save. The backend wipes existing questions and inserts the new set. This eliminates synchronisation bugs from partial updates and makes the Zustand store the single source of truth during editing.
+
+### Zustand for builder state
+
+All in-flight edits live in the Zustand `formStore`. Changes are only flushed to the backend when the user explicitly clicks **Save** or **Publish**. This keeps every keystroke instant and avoids unnecessary network traffic.
+
+### Client-side + server-side validation (dual layer)
+
+Validation runs on both layers intentionally. The client catches errors immediately and gives inline feedback with a shake animation so the respondent never leaves the question. The backend independently re-validates every submission, so the API cannot be abused by bypassing the frontend.
+
+### Mocked authentication
+
+A single user (`creator@typeformclone.com`) is auto-created on the first request and reused for all subsequent requests via `get_current_user_id`. This satisfies assignment scope without requiring a full auth system. All forms are scoped to this user.
+
+### JSON `properties` column on `questions`
+
+Storing question-specific config in a single JSON column keeps the schema flat while still supporting arbitrary per-type metadata:
+- Multiple choice / Dropdown: `{ "choices": ["A", "B", "C"] }`
+- Rating: `{ "scale": 5 }`
+
+---
+
+## Bonus Features
+
+| Feature | Location |
+|---|---|
+| Analytics endpoint with value distribution | `GET /forms/:id/analytics` |
+| CSV export endpoint | `GET /forms/:id/export-csv` |
+| CSV export button in the UI | Results page header |
+| Drag-and-drop question reordering | Builder left sidebar |
+| Keyboard navigation in respondent flow | Arrow Up / Down |
+| Individual response drill-down modal | Results page responses table |
+| Connect tab (integration placeholders) | `/builder/:id/connect` |
+| Share tab with publish toggle and copy link | `/builder/:id/share` |
+| Publish/unpublish from dashboard card menu | Dashboard |
+| Toast notification system | All pages (via `useToast` hook) |
+| Unpublished form guard screen | Respondent flow |
+| Shake animation on validation error | Respondent flow |
+| Partial completion tracking (`is_completed`) | Backend `form_responses` table |
+
+---
+
+## Deployment
+
+### Frontend (Vercel)
+
+1. Push to GitHub.
+2. Import the repo on [vercel.com](https://vercel.com), set root directory to `frontend/`.
+3. Add environment variable: `NEXT_PUBLIC_API_URL=https://your-backend-url.com`
+4. Deploy.
+
+### Backend options
+
+**Railway (easiest)**
+```bash
+npm i -g @railway/cli
+railway login
+cd backend
+railway init
+railway up
+```
+
+**Render**
+- New Web Service → connect repo → root directory: `backend/`
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn main:app --host 0.0.0.0 --port 8000`
+
+**PostgreSQL in production**
+
+Update `database.py` to read `DATABASE_URL` from the environment:
+
+```python
+import os
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./typeform.db")
+engine = create_engine(DATABASE_URL)
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "Failed to load forms" on dashboard | Confirm the backend is running at `localhost:8000` and `NEXT_PUBLIC_API_URL` is set correctly. |
+| "Form is not available" in respondent flow | The form must be published. Use the Publish button in the builder or the dashboard card menu. |
+| Drag-and-drop not working | Check the browser console. Ensure no ad-blocker is interfering with pointer events. |
+| `database is locked` (SQLite) | SQLite has concurrency limits. Restart the backend. Use PostgreSQL for production. |
+| Slack icon error (lucide-react) | The `Slack` export was removed from lucide-react. The codebase uses `MessageSquare` as a replacement. |
+
+---
+
+## Known Limitations / Coming Soon
+
+- **Authentication** is mocked. A real system would use JWT or session cookies with proper registration.
+- **Theme customisation** (background color, font) UI is present but not persisted to the backend.
+- **Ending screen** (custom thank-you title/subtitle/button) UI is present but not persisted.
+- **Integrations** (Webhooks, Sheets, Slack, Zapier, Email) show clearly-labelled placeholder cards.
+- **Sharing methods** (QR code, embed, email campaign, team share) show clearly-labelled placeholder cards.
+- **Database** uses SQLite for simplicity. Swap for PostgreSQL in production via `DATABASE_URL`.
+- **File uploads** and image question types are not implemented.
