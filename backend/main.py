@@ -157,18 +157,25 @@ def sync_questions(form_id: int, questions: List[schemas.QuestionCreate], db: Se
 
 @app.post("/forms/{form_id}/responses", response_model=schemas.FormSubmissionResponse)
 def submit_response(form_id: int, submission: schemas.FormSubmissionCreate, db: Session = Depends(get_db)):
-    """Save a user's answers to the form."""
+    """
+    Save a user's answers to the form.
+    
+    This endpoint validates the form is published before accepting responses.
+    It wraps all answers in a FormResponse to track submission metadata like 
+    completion status and timestamp.
+    """
     form = db.query(models.Form).filter(models.Form.id == form_id).first()
     if not form or not form.is_published:
         raise HTTPException(status_code=400, detail="Form is not available")
 
-    # Create the response wrapper
+    # Create the response wrapper to track this submission
     db_response = models.FormResponse(form_id=form_id, is_completed=submission.is_completed)
     db.add(db_response)
     db.commit()
     db.refresh(db_response)
     
-    # Insert all answers tied to this response
+    # Insert all answers tied to this response.
+    # Each answer links the respondent's value to a specific question.
     db_answers = []
     for ans in submission.answers:
         db_answer = models.Answer(
@@ -186,6 +193,140 @@ def submit_response(form_id: int, submission: schemas.FormSubmissionCreate, db: 
 
 @app.get("/forms/{form_id}/responses", response_model=List[schemas.FormSubmissionResponse])
 def get_form_responses(form_id: int, db: Session = Depends(get_db)):
-    """Fetch all responses for a specific form to display in the Results Dashboard."""
+    """
+    Fetch all responses for a specific form to display in the Results Dashboard.
+    Returns complete submission data including all answers for analysis.
+    """
     responses = db.query(models.FormResponse).filter(models.FormResponse.form_id == form_id).all()
     return responses
+
+# ==========================================
+# ANALYTICS ENDPOINTS (BONUS)
+# ==========================================
+
+@app.get("/forms/{form_id}/analytics")
+def get_form_analytics(form_id: int, db: Session = Depends(get_db)):
+    """
+    Calculate and return analytics for a specific form.
+    
+    This includes:
+    - Total responses and completion rate
+    - Per-question response statistics
+    - Completion over time (optional)
+    """
+    form = db.query(models.Form).filter(models.Form.id == form_id).first()
+    if not form:
+        raise HTTPException(status_code=404, detail="Form not found")
+    
+    # Count total responses and completed ones
+    total_responses = db.query(func.count(models.FormResponse.id)).filter(
+        models.FormResponse.form_id == form_id
+    ).scalar()
+    completed_responses = db.query(func.count(models.FormResponse.id)).filter(
+        models.FormResponse.form_id == form_id,
+        models.FormResponse.is_completed == True
+    ).scalar()
+    
+    completion_rate = (completed_responses / total_responses * 100) if total_responses > 0 else 0
+    
+    # Calculate per-question statistics
+    questions = db.query(models.Question).filter(models.Question.form_id == form_id).all()
+    questions_stats = []
+    
+    for question in questions:
+        # Count how many people answered this specific question
+        answer_count = db.query(func.count(models.Answer.id)).filter(
+            models.Answer.question_id == question.id
+        ).scalar()
+        
+        # Get all answers for this question (for distribution analysis)
+        all_answers = db.query(models.Answer.value).filter(
+            models.Answer.question_id == question.id
+        ).all()
+        
+        # For multiple choice and rating, we can show value distribution
+        value_distribution = {}
+        for answer in all_answers:
+            val = answer[0]
+            value_distribution[val] = value_distribution.get(val, 0) + 1
+        
+        questions_stats.append({
+            "question_id": question.id,
+            "question_title": question.title,
+            "answer_count": answer_count,
+            "skip_count": total_responses - answer_count if total_responses > answer_count else 0,
+            "value_distribution": value_distribution
+        })
+    
+    return {
+        "form_id": form_id,
+        "total_responses": total_responses,
+        "completed_responses": completed_responses,
+        "completion_rate": completion_rate,
+        "questions_stats": questions_stats
+    }
+
+# ==========================================
+# CSV EXPORT ENDPOINT (BONUS)
+# ==========================================
+
+@app.get("/forms/{form_id}/export-csv")
+def export_responses_csv(form_id: int, db: Session = Depends(get_db)):
+    """
+    Export all form responses as CSV data.
+    
+    Format:
+    - Header row contains question titles
+    - Each row represents one submission
+    - Unanswered questions are left blank
+    
+    This is useful for importing into Excel or data analysis tools.
+    """
+    import csv
+    from io import StringIO
+    
+    form = db.query(models.Form).filter(models.Form.id == form_id).first()
+    if not form:
+        raise HTTPException(status_code=404, detail="Form not found")
+    
+    # Get all questions for this form in order
+    questions = db.query(models.Question).filter(
+        models.Question.form_id == form_id
+    ).order_by(models.Question.order).all()
+    
+    # Get all responses
+    responses = db.query(models.FormResponse).filter(
+        models.FormResponse.form_id == form_id
+    ).all()
+    
+    # Build CSV content
+    output = StringIO()
+    writer = csv.writer(output)
+    
+    # Write header
+    headers = ["Submission ID", "Submitted At", "Completed"]
+    headers.extend([q.title for q in questions])
+    writer.writerow(headers)
+    
+    # Write data rows
+    for response in responses:
+        row = [
+            response.id,
+            response.submitted_at.isoformat() if response.submitted_at else "",
+            "Yes" if response.is_completed else "No"
+        ]
+        
+        # For each question, find the answer in this response
+        for question in questions:
+            answer = db.query(models.Answer).filter(
+                models.Answer.response_id == response.id,
+                models.Answer.question_id == question.id
+            ).first()
+            row.append(answer.value if answer else "")
+        
+        writer.writerow(row)
+    
+    return {
+        "csv_data": output.getvalue(),
+        "filename": f"{form.title.replace(' ', '_')}_responses.csv"
+    }
