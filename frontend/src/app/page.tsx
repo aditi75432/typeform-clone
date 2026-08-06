@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { FormListItem } from '@/types';
-import { useToast } from '@/components/Toast';
+import { useToast, useConfirm } from '@/components/Toast';
 import { useAppTheme } from '@/components/ThemeProvider';
 import {
   Plus,
@@ -32,6 +32,7 @@ import {
 export default function Dashboard() {
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const { isDark, toggle: toggleDark } = useAppTheme();
   const [forms, setForms] = useState<FormListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,7 +84,14 @@ export default function Dashboard() {
 
   const handleDelete = async (id: number) => {
     setMenuOpenId(null);
-    if (!confirm('Delete this typeform and all of its responses? This cannot be undone.')) return;
+    const ok = await confirm({
+      title: 'Delete this typeform?',
+      description: 'All responses will be permanently removed. This cannot be undone.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteForm(id);
       setForms((prev) => prev.filter((f) => f.id !== id));
