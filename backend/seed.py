@@ -9,6 +9,10 @@ def seed_database():
     Populate database with sample forms and responses for demonstration.
     This creates realistic demo data showcasing all question types.
     """
+    # 1. Destroy the old tables (clears out the bad schema)
+    models.Base.metadata.drop_all(bind=engine)
+    
+    # 2. Rebuild the tables with the absolute latest schema
     models.Base.metadata.create_all(bind=engine)
     db = SessionLocal()
 
