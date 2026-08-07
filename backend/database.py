@@ -2,13 +2,15 @@
 # This file handles the connection to our SQLite database. 
 # We use SQLAlchemy's sessionmaker to handle database transactions cleanly.
 
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# We are using SQLite for simplicity and portability as requested.
-# 'check_same_thread': False is required for SQLite in FastAPI because FastAPI 
-# can route requests to different threads, which SQLite normally blocks.
-SQLALCHEMY_DATABASE_URL = "sqlite:///./typeform_clone.db"
+# Vercel functions can only write to /tmp. Keep the local SQLite fallback for
+# development, while using the writable serverless filesystem in production.
+DATABASE_PATH = "/tmp/typeform_clone.db" if os.getenv("VERCEL") else "typeform_clone.db"
+SQLALCHEMY_DATABASE_URL = f"sqlite:///{DATABASE_PATH}"
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}

@@ -133,7 +133,8 @@ def delete_form(form_id: int, db: Session = Depends(get_db)):
 # FILE UPLOAD ENDPOINT (BONUS)
 # ==========================================
 
-UPLOAD_DIR = "uploads"
+# Vercel functions can only write to /tmp; local development keeps uploads local.
+UPLOAD_DIR = "/tmp/typeform-uploads" if os.getenv("VERCEL") else "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @app.post("/upload")
