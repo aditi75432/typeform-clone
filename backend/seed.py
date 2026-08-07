@@ -9,6 +9,7 @@ def seed_database():
     Populate database with sample forms and responses for demonstration.
     This creates realistic demo data showcasing all question types.
     """
+    models.Base.metadata.create_all(bind=engine)
     db = SessionLocal()
 
     # Clear existing data to prevent duplicates on multiple runs
