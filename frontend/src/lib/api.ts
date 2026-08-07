@@ -76,6 +76,13 @@ export const api = {
       method: 'POST', 
       body: JSON.stringify(data) 
     }),
+
+  // Update an existing partial response, including its completion status and answers
+  updateResponse: (formId: number, responseId: number, data: any) =>
+    fetchAPI(`/forms/${formId}/responses/${responseId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
   
   // Retrieve all responses for a specific form
   // Each response includes its answers

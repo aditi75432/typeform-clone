@@ -301,6 +301,62 @@ def submit_response(form_id: int, submission: schemas.FormSubmissionCreate, db: 
     db.refresh(db_response)
     return db_response
 
+@app.put("/forms/{form_id}/responses/{response_id}", response_model=schemas.FormSubmissionResponse)
+def update_response(
+    form_id: int,
+    response_id: int,
+    submission: schemas.FormSubmissionCreate,
+    db: Session = Depends(get_db),
+):
+    """Replace an existing response's answers and completion status atomically."""
+    form = db.query(models.Form).filter(models.Form.id == form_id).first()
+    if not form or not form.is_published:
+        raise HTTPException(status_code=400, detail="Form is not available")
+
+    db_response = db.query(models.FormResponse).filter(
+        models.FormResponse.id == response_id,
+        models.FormResponse.form_id == form_id,
+    ).first()
+    if not db_response:
+        raise HTTPException(status_code=404, detail="Response not found")
+
+    questions = db.query(models.Question).filter(models.Question.form_id == form_id).all()
+    question_map = {q.id: q for q in questions}
+    answered_ids = {ans.question_id for ans in submission.answers}
+
+    for ans in submission.answers:
+        if ans.question_id not in question_map:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Question ID {ans.question_id} does not belong to this form.",
+            )
+        err = _validate_answer_value(question_map[ans.question_id], ans.value)
+        if err:
+            raise HTTPException(status_code=422, detail=err)
+
+    for question in questions:
+        if question.is_required and question.id not in answered_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Question '{question.title}' is required but was not answered.",
+            )
+
+    db.query(models.Answer).filter(
+        models.Answer.response_id == response_id
+    ).delete(synchronize_session=False)
+    db_response.is_completed = submission.is_completed
+    db.add_all([
+        models.Answer(
+            response_id=response_id,
+            question_id=ans.question_id,
+            value=ans.value,
+        )
+        for ans in submission.answers
+    ])
+    db.commit()
+    db.refresh(db_response)
+    return db_response
+
 @app.get("/forms/{form_id}/responses", response_model=List[schemas.FormSubmissionResponse])
 def get_form_responses(form_id: int, db: Session = Depends(get_db)):
     """

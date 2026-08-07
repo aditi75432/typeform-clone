@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useCallback, useState, useRef } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api';
 import { Form, LogicJump } from '@/types';
@@ -69,7 +69,9 @@ function evaluateLogicJumps(
 
 export default function RespondentFlow() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const formId = Number(params.id);
+  const isPreview = searchParams.get('preview') === '1';
 
   const [form, setForm] = useState<Form | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -81,12 +83,15 @@ export default function RespondentFlow() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [isFinished, setIsFinished] = useState(false);
   const [direction, setDirection] = useState(1);
 
   // Partial-response auto-save
   const partialSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const partialResponseIdRef = useRef<number | null>(null);
+  const partialSavePromiseRef = useRef<Promise<void> | null>(null);
+  const saveStatusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   useEffect(() => {
@@ -94,7 +99,7 @@ export default function RespondentFlow() {
       try {
         const data = await api.getForm(formId);
         data.questions.sort((a: any, b: any) => a.order - b.order);
-        if (!data.is_published) {
+        if (!data.is_published && !isPreview) {
           setIsUnpublished(true);
           setIsLoading(false);
           return;
@@ -107,33 +112,49 @@ export default function RespondentFlow() {
       }
     };
     if (formId) fetchForm();
-  }, [formId]);
+  }, [formId, isPreview]);
 
-  // Auto-save partial response after 1.5s of answer inactivity
+  // Auto-save partial response after 1.5s of answer inactivity. A single
+  // response is created on the first save and updated thereafter.
   const autoSavePartial = useCallback(
     (currentAnswers: Record<number, string>, formData: Form) => {
+      if (isPreview) return;
       if (partialSaveRef.current) clearTimeout(partialSaveRef.current);
-      partialSaveRef.current = setTimeout(async () => {
+      partialSaveRef.current = setTimeout(() => {
         if (Object.keys(currentAnswers).length === 0) return;
+        const formatted = Object.entries(currentAnswers).map(([qId, val]) => ({
+          question_id: Number(qId),
+          value: val,
+        }));
+
         setSaveStatus('saving');
-        try {
-          const formatted = Object.entries(currentAnswers).map(([qId, val]) => ({
-            question_id: Number(qId),
-            value: val,
-          }));
-          await api.submitResponse(formData.id, {
-            is_completed: false,
-            answers: formatted,
-          });
+        const savePromise = (async () => {
+          const payload = { is_completed: false, answers: formatted };
+          const response = partialResponseIdRef.current
+            ? await api.updateResponse(formData.id, partialResponseIdRef.current, payload)
+            : await api.submitResponse(formData.id, payload);
+
+          if (!partialResponseIdRef.current) {
+            partialResponseIdRef.current = response.id;
+          }
           setSaveStatus('saved');
-          setTimeout(() => setSaveStatus('idle'), 2000);
-        } catch {
-          setSaveStatus('idle');
-        }
+          if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+          saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
+        })();
+
+        partialSavePromiseRef.current = savePromise;
+        savePromise.catch(() => setSaveStatus('idle'));
       }, 1500);
     },
-    []
+    [isPreview]
   );
+
+  useEffect(() => {
+    return () => {
+      if (partialSaveRef.current) clearTimeout(partialSaveRef.current);
+      if (saveStatusTimeoutRef.current) clearTimeout(saveStatusTimeoutRef.current);
+    };
+  }, []);
 
   const handleAnswerChange = (val: string) => {
     if (!form || !form.questions[currentIndex]) return;
@@ -142,6 +163,45 @@ export default function RespondentFlow() {
     setAnswers(newAnswers);
     if (validationError) setValidationError(null);
     autoSavePartial(newAnswers, form);
+  };
+
+  const submitForm = async (completed: boolean) => {
+    if (!form || submittingRef.current) return;
+    if (isPreview) {
+      setIsFinished(true);
+      return;
+    }
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    if (partialSaveRef.current) {
+      clearTimeout(partialSaveRef.current);
+      partialSaveRef.current = null;
+    }
+
+    try {
+      if (partialSavePromiseRef.current) {
+        await partialSavePromiseRef.current.catch(() => undefined);
+      }
+
+      const formattedAnswers = Object.entries(answers).map(([qId, val]) => ({
+        question_id: Number(qId),
+        value: val,
+      }));
+      const payload = { is_completed: completed, answers: formattedAnswers };
+
+      if (partialResponseIdRef.current) {
+        await api.updateResponse(form.id, partialResponseIdRef.current, payload);
+      } else {
+        const response = await api.submitResponse(form.id, payload);
+        partialResponseIdRef.current = response.id;
+      }
+      setIsFinished(true);
+    } catch {
+      setValidationError('Failed to submit. Please try again.');
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleNext = useCallback(async () => {
@@ -183,26 +243,6 @@ export default function RespondentFlow() {
       await submitForm(true);
     }
   }, [form, currentIndex, answers]);
-
-  const submitForm = async (completed: boolean) => {
-    if (!form) return;
-    setIsSubmitting(true);
-    try {
-      const formattedAnswers = Object.entries(answers).map(([qId, val]) => ({
-        question_id: Number(qId),
-        value: val,
-      }));
-      await api.submitResponse(form.id, {
-        is_completed: completed,
-        answers: formattedAnswers,
-      });
-      setIsFinished(true);
-    } catch {
-      setValidationError('Failed to submit. Please try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handlePrev = useCallback(() => {
     if (currentIndex > 0) {
