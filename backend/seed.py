@@ -41,12 +41,22 @@ def seed_database():
     print("Injecting fresh seed data...")
 
     # ==========================================
+    # CREATE THE DEFAULT USER FIRST
+    # ==========================================
+    default_user = models.User(email="creator@typeformclone.com", name="Default Creator")
+    db.add(default_user)
+    db.commit()
+    db.refresh(default_user)
+
+   
+
+    # ==========================================
     # FORM 1: Software Engineering Survey
     # ==========================================
     form1 = models.Form(
         title="Software Engineering Satisfaction Survey",
         is_published=True,
-        owner_id=None
+        owner_id=default_user.id
     )
     db.add(form1)
     db.commit()
@@ -168,7 +178,7 @@ def seed_database():
     form2 = models.Form(
         title="Product Feedback Form",
         is_published=True,
-        owner_id=None
+        owner_id=default_user.id
     )
     db.add(form2)
     db.commit()
@@ -276,7 +286,7 @@ def seed_database():
     form3 = models.Form(
         title="Tech Conference Registration",
         is_published=True,
-        owner_id=None
+        owner_id=default_user.id
     )
     db.add(form3)
     db.commit()
@@ -352,7 +362,7 @@ def seed_database():
     form4 = models.Form(
         title="My Draft Form",
         is_published=False,
-        owner_id=None
+        owner_id=default_user.id
     )
     db.add(form4)
     db.commit()
