@@ -9,12 +9,24 @@ def seed_database():
     Populate database with sample forms and responses for demonstration.
     This creates realistic demo data showcasing all question types.
     """
-    # 1. Destroy the old tables (clears out the bad schema)
-    models.Base.metadata.drop_all(bind=engine)
     
-    # 2. Rebuild the tables with the absolute latest schema
+    
+    # 1. Rebuild the tables with the absolute latest schema
     models.Base.metadata.create_all(bind=engine)
+
     db = SessionLocal()
+
+
+
+    # 2. Check if data already exists
+    existing_forms = db.query(models.Form).count()
+    if existing_forms > 0:
+        print("Database already has data. Skipping seed process...")
+        db.close()
+        return
+
+    print("Database is empty. Injecting seed data...")
+    
 
     # Clear existing data to prevent duplicates on multiple runs
     db.query(models.Answer).delete()
