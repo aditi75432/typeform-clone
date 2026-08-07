@@ -113,7 +113,7 @@ export default function ConnectPage() {
 
         <div className="flex items-center gap-2 justify-end flex-1">
           <button
-            onClick={() => window.open(`/to/${formId}`, '_blank')}
+            onClick={() => window.open(`/to/${formId}?preview=1`, '_blank')}
             className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
           >
             <Eye className="w-4 h-4" />

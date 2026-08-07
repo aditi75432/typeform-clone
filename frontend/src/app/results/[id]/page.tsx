@@ -203,7 +203,7 @@ export default function ResultsPage() {
               : <Moon className="w-4 h-4" style={{ color: 'var(--muted)' }} />}
           </button>
           <button
-            onClick={() => window.open(`/to/${form.id}`, '_blank')}
+            onClick={() => window.open(`/to/${form.id}?preview=1`, '_blank')}
             className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors hover:opacity-80"
             style={{ color: 'var(--muted)' }}
           >
@@ -279,7 +279,7 @@ export default function ResultsPage() {
               Share your form to start collecting data.
             </p>
             <button
-              onClick={() => window.open(`/to/${form.id}`, '_blank')}
+              onClick={() => window.open(`/to/${form.id}?preview=1`, '_blank')}
               className="px-5 py-2.5 text-sm font-semibold rounded-lg transition-colors"
               style={{ backgroundColor: 'var(--accent)', color: isDark ? 'var(--bg)' : '#ffffff' }}
             >
