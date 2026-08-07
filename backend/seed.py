@@ -18,23 +18,27 @@ def seed_database():
 
 
 
-    # 2. Check if data already exists
-    existing_forms = db.query(models.Form).count()
-    if existing_forms > 0:
-        print("Database already has data. Skipping seed process...")
+    # 2. Safely check for existing data or schema mismatches
+    try:
+        existing_forms = db.query(models.Form).count()
+        if existing_forms > 0:
+            print("Database already has data. Skipping seed process...")
+            db.close()
+            return
+    except Exception as e:
+        print(f"Schema mismatch detected ({e}). Rebuilding database schema...")
         db.close()
-        return
+        models.Base.metadata.drop_all(bind=engine)
+        models.Base.metadata.create_all(bind=engine)
+        db = SessionLocal()
 
-    print("Database is empty. Injecting seed data...")
-    
-
-    # Clear existing data to prevent duplicates on multiple runs
+    # 3. Clear and inject fresh seed data
     db.query(models.Answer).delete()
     db.query(models.FormResponse).delete()
     db.query(models.Question).delete()
     db.query(models.Form).delete()
     
-    print("Database cleared. Injecting seed data...")
+    print("Injecting fresh seed data...")
 
     # ==========================================
     # FORM 1: Software Engineering Survey
