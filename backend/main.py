@@ -34,7 +34,7 @@ app = FastAPI(title="Typeform Clone API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins; restrict in production via env var
+    allow_origins=["*"], # Allow any frontend URL to connect
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
